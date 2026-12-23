@@ -7,6 +7,11 @@ const GLINT_MS := 210.0
 const TRAIL_MS := 120.0
 const KNEEL_MS := 380.0
 const DEATH_S := 1.0
+## 보스가 단계를 넘길 때 무릎을 꿇고 있는 시간과, 일어나 포효하는 시간.
+const BREAK_MS := 1100.0
+const ROAR_MS := 800.0
+## 베느라 옆으로 나간 몸이 제자리로 돌아오는 빠르기.
+const RETURN_MS := 70.0
 ## 베는 순간 바닥에서 앞으로 내딛는 거리.
 const STEP := 22.0
 ## 덮쳐 올 때 뛰어오르는 높이.
@@ -19,6 +24,8 @@ const STRIKE_FROM := 0.4
 class Hit:
 	var at_ms: float
 	var feint: bool
+	## 연타는 좌우를 번갈아 친다.
+	var mirror: bool
 	var parried_ms := INF
 	var hitstop_ms := 0.0
 	var recoil := 0.0
@@ -35,6 +42,8 @@ var _hits: Array[Hit] = []
 ## [번쩍인 시각, 칼날 번호]
 var _glints: Array[Vector2] = []
 var _kneel_ms := INF
+var _rise_ms := -INF
+var _next_data: EnemyData
 var _dying := false
 var _death := 0.0
 var _now := 0.0
@@ -52,6 +61,8 @@ func setup(data: EnemyData) -> void:
 	set_sheet(data.sheet)
 	_ground = Vector2(0, _contact_view(0.0, LUNGE).foot.y - STEP)
 	_pivot.modulate = data.tint
+	_rise_ms = -INF
+	_next_data = null
 	_hits.clear()
 	_glints.clear()
 	_pattern = null
@@ -72,6 +83,7 @@ func begin_attack(runner: AttackRunner) -> void:
 		var hit := Hit.new()
 		hit.at_ms = runner.contacts[i]
 		hit.feint = _pattern.kinds[i] == AttackPattern.Kind.FEINT
+		hit.mirror = runner.strike_indices().find(i) % 2 == 1
 		_hits.append(hit)
 
 
@@ -92,6 +104,13 @@ func kneel(at_ms: float) -> void:
 	_kneel_ms = at_ms
 
 
+## 균형이 무너졌지만 끝나지 않았다. rise_ms에 다음 단계의 모습으로 일어난다.
+func break_phase(at_ms: float, rise_ms: float, next: EnemyData) -> void:
+	_kneel_ms = at_ms
+	_rise_ms = rise_ms
+	_next_data = next
+
+
 ## 처형. 칼자국을 따라 둘로 갈라진다.
 func die() -> void:
 	if _dying:
@@ -109,6 +128,13 @@ func die() -> void:
 ## now_ms는 판정 시계, dt는 슬로모션이 적용된 화면 시간이다.
 func tick(now_ms: float, dt: float) -> void:
 	_now = now_ms
+	if _next_data and now_ms >= _rise_ms:
+		_data = _next_data
+		_next_data = null
+		_pivot.modulate = _data.tint
+		_kneel_ms = INF
+		_hits.clear()
+		_glints.clear()
 	if _dying:
 		_death = minf(_death + dt / DEATH_S, 1.0)
 		_cleave.pose(_death)
@@ -119,6 +145,8 @@ func tick(now_ms: float, dt: float) -> void:
 func _view_at(now: float) -> View:
 	if now >= _kneel_ms:
 		return _kneel_view(now - _kneel_ms)
+	if now - _rise_ms < ROAR_MS:
+		return _roar_view(now - _rise_ms)
 	var last := -1
 	for i in _hits.size():
 		if _hits[i].resolved_ms() <= now:
@@ -165,10 +193,10 @@ func _swing_view(index: int, p: float) -> View:
 	var strike := _contact_view(0.0, LUNGE)
 	if hit.feint or p < STRIKE_FROM:
 		# 진짜와 똑같이 덮쳐 오다가, 페인트는 여기서 멈춘다.
-		return _lunge_view(minf(p / STRIKE_FROM, 1.0), strike).mirrored(index % 2 == 1)
+		return _lunge_view(minf(p / STRIKE_FROM, 1.0), strike).mirrored(hit.mirror)
 	var q := pow((p - STRIKE_FROM) / (1.0 - STRIKE_FROM), 1.6)
 	var view := _contact_view(0.0, lerpf(1.0, LUNGE, q))
-	return view.lifted(LEAP * (1.0 - q)).mirrored(index % 2 == 1)
+	return view.lifted(LEAP * (1.0 - q)).mirrored(hit.mirror)
 
 
 func _lunge_view(w: float, strike: View) -> View:
@@ -184,35 +212,47 @@ func _after_view(index: int, now: float) -> View:
 	var until := hit.at_ms + _pattern.recovery_ms
 	if combo:
 		until = _hits[index + 1].at_ms - _pattern.swing_ms
-	var mirror := index % 2 == 1
+	var strike := _contact_view(0.0, LUNGE)
 
 	if hit.feint:
 		var back := 1.0 - minf(elapsed / 130.0, 1.0)
-		return _lunge_view(back, _contact_view(0.0, LUNGE)) if back > 0.0 else _hold_view(now, elapsed)
+		return _lunge_view(back, strike) if back > 0.0 else _hold_view(now, elapsed)
 	if hit.parried_ms < INF:
 		if elapsed < hit.hitstop_ms:
-			return _contact_view(0.0, LUNGE).mirrored(mirror)
+			return strike.mirrored(hit.mirror)
 		# 멈춰 있던 시간은 여기서 따라잡는다.
 		var since := elapsed - hit.hitstop_ms
 		var free := maxf(until - hit.resolved_ms() - hit.hitstop_ms, 1.0)
 		if since < free * (0.62 if combo else 0.7):
 			var kick := hit.recoil * (1.0 - exp(-since / 40.0)) * (1.0 - 0.6 * since / free)
-			return View.new(PoseSheet.Frame.RECOIL, _ground + Vector2(26, -26) * kick, 0.07 * kick,
-					_pop(since, 0.07) * (1.0 - 0.04 * kick)).mirrored(mirror)
+			var foot := _ground + Vector2(26, -26) * kick + Vector2(strike.foot.x * exp(-since / RETURN_MS), 0)
+			return View.new(PoseSheet.Frame.RECOIL, foot, 0.07 * kick,
+					_pop(since, 0.07) * (1.0 - 0.04 * kick)).mirrored(hit.mirror)
 		return _hold_view(now, since - free * 0.62) if combo else _idle_view(now)
 	# 막지 못한 칼은 접점을 지나 기사에게 닿는다.
-	if elapsed < maxf(PASS_THROUGH_MS, (until - hit.at_ms) * 0.55):
+	var follow := maxf(PASS_THROUGH_MS, (until - hit.at_ms) * 0.55)
+	if elapsed < follow:
 		var w := minf(elapsed / PASS_THROUGH_MS, 1.0)
 		var view := _contact_view(0.0, LUNGE + 0.07 * w)
 		view.foot += Vector2(0, 20.0 * w)
-		return view.mirrored(mirror)
-	return _hold_view(now, 0.0) if combo else _idle_view(now)
+		return view.mirrored(hit.mirror)
+	var next := _hold_view(now, 0.0) if combo else _idle_view(now)
+	next.foot.x += strike.foot.x * (-1.0 if hit.mirror else 1.0) * exp(-(elapsed - follow) / RETURN_MS)
+	return next
 
 
 func _kneel_view(since_ms: float) -> View:
 	var fall := minf(since_ms / KNEEL_MS, 1.0)
 	return View.new(PoseSheet.Frame.KNEEL, _ground, 0.0,
 			_pop(since_ms - KNEEL_MS * 0.9, 0.05) if fall >= 0.9 else Vector2.ONE).lifted(50.0 * (1.0 - fall * fall))
+
+
+## 무릎을 꿇었던 보스가 일어나 무기를 치켜들고 포효한다.
+func _roar_view(since_ms: float) -> View:
+	var t := since_ms / ROAR_MS
+	var swell := sin(PI * minf(t * 1.15, 1.0))
+	var shake := 0.012 * sin(since_ms * 0.09) * swell
+	return View.new(PoseSheet.Frame.RECOIL, _ground, shake, _pop(since_ms, -0.12) * (1.0 + 0.05 * swell))
 
 
 func _draw_overlay() -> void:
@@ -241,8 +281,8 @@ func _draw_trail() -> void:
 		if p < STRIKE_FROM or since > TRAIL_MS:
 			continue
 		var strength := 0.6 * (1.0 - maxf(since, 0.0) / TRAIL_MS)
-		var from := View.new(PoseSheet.Frame.HOLD, _ground).mirrored(i % 2 == 1)
-		var to := _contact_view(0.0, LUNGE).mirrored(i % 2 == 1)
+		var from := View.new(PoseSheet.Frame.HOLD, _ground).mirrored(hit.mirror)
+		var to := _contact_view(0.0, LUNGE).mirrored(hit.mirror)
 		for blade in sheet.blade_count():
 			_draw_sweep(_blade(from, blade), _blade(to, blade), lerpf(0.7, 1.0, p), strength)
 

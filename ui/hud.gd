@@ -31,6 +31,9 @@ var _tune := Button.new()
 
 var _posture := 1.0
 var _posture_shown := 1.0
+## 이 적의 단계 수와, 지금 단계를 포함해 남은 단계 수.
+var _phases := 1
+var _phases_left := 1
 var _bar_flash := 0.0
 var _hearts_left := 0
 var _hearts_max := 0
@@ -101,7 +104,9 @@ func owns_touch(at: Vector2) -> bool:
 	return _tune.get_global_rect().grow(20).has_point(at)
 
 
-func reset(enemy_name: String, hearts: int) -> void:
+func reset(enemy_name: String, hearts: int, phases := 1) -> void:
+	_phases = phases
+	_phases_left = phases
 	_name.text = enemy_name
 	_posture = 1.0
 	_posture_shown = 1.0
@@ -119,6 +124,13 @@ func reset(enemy_name: String, hearts: int) -> void:
 func set_posture(ratio: float) -> void:
 	_posture = clampf(ratio, 0.0, 1.0)
 	_bar_flash = 1.0
+
+
+## 보스가 다음 단계로 넘어가 게이지가 다시 차오른다.
+func begin_phase(left: int) -> void:
+	_phases_left = left
+	_posture = 1.0
+	_posture_shown = 0.0
 
 
 func set_hearts(count: int) -> void:
@@ -177,9 +189,9 @@ func show_victory(stats: BattleStats, record: RecordBook.Entry) -> void:
 	])
 
 
-func show_defeat(stats: BattleStats, posture_left: float, record: RecordBook.Entry) -> void:
+func show_defeat(stats: BattleStats, progress: float, record: RecordBook.Entry) -> void:
 	_show_result("쓰러졌다%s\n\n무너뜨린 균형 %d%%   (최고 %d%%)\nPerfect %d%%   최고 공명 %d\n%s\n도전 %d번" % [
-		"\n신기록!" if record.improved else "", roundi((1.0 - posture_left) * 100.0), roundi(record.best_progress * 100.0),
+		"\n신기록!" if record.improved else "", roundi(progress * 100.0), roundi(record.best_progress * 100.0),
 		roundi(stats.perfect_ratio() * 100.0), stats.best_resonance, stats.offset_text(), record.tries,
 	])
 
@@ -197,7 +209,7 @@ func _show_result(text: String) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	_posture_shown = move_toward(_posture_shown, _posture, delta * 0.7)
+	_posture_shown = move_toward(_posture_shown, _posture, delta * (0.7 if _posture_shown > _posture else 1.4))
 	_bar_flash = move_toward(_bar_flash, 0.0, delta * 4.0)
 	_heart_flash = move_toward(_heart_flash, 0.0, delta * 2.5)
 	_prompt.modulate.a = 0.65 + 0.35 * sin(_time * 7.0)
@@ -215,6 +227,20 @@ func _draw_bar() -> void:
 	if _bar_flash > 0.0:
 		var width := fill.size.x * _posture
 		_bar.draw_rect(Rect2(fill.get_center().x - width / 2.0, fill.position.y, width, fill.size.y), Color(1, 1, 1, 0.7 * _bar_flash))
+	_draw_phases()
+
+
+## 보스는 남은 단계를 게이지 아래 마름모로 보여 준다. 넘긴 단계는 테두리만 남는다.
+func _draw_phases() -> void:
+	if _phases < 2:
+		return
+	for i in _phases:
+		var center := Vector2(_bar.size.x / 2.0 + (i - (_phases - 1) / 2.0) * 46.0, _bar.size.y + 10.0)
+		var diamond := PackedVector2Array([Vector2(0, -15), Vector2(15, 0), Vector2(0, 15), Vector2(-15, 0), Vector2(0, -15)])
+		for j in diamond.size():
+			diamond[j] += center
+		_bar.draw_colored_polygon(diamond.slice(0, 4), PALE if i < _phases_left else Color(0.02, 0.028, 0.055))
+		_bar.draw_polyline(diamond, Color(PALE, 0.8), 3.0, true)
 
 
 func _draw_drained(fill: Rect2, ratio: float, color: Color) -> void:

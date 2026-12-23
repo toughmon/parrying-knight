@@ -41,6 +41,7 @@ python tools/build_gate.py    # 성문 배경
 
 1. `data/`에 공격(`AttackPattern`)과 자세 시트(`PoseSheet`) 리소스를 만든다.
 2. 둘을 묶은 `EnemyData` 리소스를 만들어 `combat/battle.tscn`의 `enemies`에 넣는다.
+3. 보스는 `next_phase`에 다음 단계의 `EnemyData`를, `finale`에 막판 난전을 넣는다. `data/ogre.tres`를 참고한다.
 
 ## 수치 조절
 

@@ -2,7 +2,7 @@
 
 실행: python tools/cut_sprites.py   (Pillow, numpy, scipy 필요)
 
-자세 시트는 원본과 같은 크기와 배치를 유지한다. 그래서 data/*_sheet.tres에 적는 좌표를
+자세 시트는 원본과 같은 배치를 유지한다(윗줄과 아랫줄이 겹치는 시트는 아랫줄을 DROP만큼 내린다). 그래서 data/*_sheet.tres에 적는 좌표를
 원본 이미지에서 바로 읽을 수 있다. 끝나면 자세별 영역(Rect2)을 출력한다.
 그림자는 거꾸로 data/*_sheet.tres의 영역과 발 위치를 읽어 만든다. 배경은 build_gate.py가 만든다.
 """
@@ -10,23 +10,33 @@ import re
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "assets" / "prototype"
 TARGET = ROOT / "assets" / "sprites"
+# 아랫줄의 무기가 윗줄의 발과 같은 높이까지 올라온 시트에서 아랫줄을 내리는 거리(픽셀).
+DROP = 100
 
 
 def load(name: str) -> np.ndarray:
     return np.asarray(Image.open(SOURCE / name).convert("RGB")).astype(np.float32)
 
 
-def key_out(image: np.ndarray, near: float, far: float, min_hole: int, min_flat: float) -> np.ndarray:
-    """배경색과의 거리로 투명도를 정한다. 몸 안쪽의 비슷한 색은 작은 조각이면 남긴다."""
+def key_out(image: np.ndarray, near: float, far: float, min_hole: int, min_flat: float, floors: tuple = ()) -> np.ndarray:
+    """배경색과의 거리로 투명도를 정한다. 몸 안쪽의 비슷한 색은 작은 조각이면 남긴다.
+
+    floors는 바닥 그림자가 그려진 줄의 범위다. 그 안의 색 없는 회색도 배경으로 본다.
+    """
     border = np.concatenate([image[:6].reshape(-1, 3), image[-6:].reshape(-1, 3)])
     background = np.median(border, axis=0)
     distance = np.abs(image - background).max(axis=2)
+    for top, bottom in floors:
+        band = image[top:bottom]
+        gray = (band.max(axis=2) - band.min(axis=2) < 15.0) & (band.mean(axis=2) > 82.0)
+        # 돌이나 장화 안의 작은 회색 점은 그림자가 아니다.
+        distance[top:bottom][ndimage.binary_opening(gray, iterations=2)] = 0.0
     labels, count = ndimage.label(distance < far)
     sizes = ndimage.sum_labels(np.ones_like(labels), labels, np.arange(count + 1))
     # 진짜 배경은 넓고, 대부분이 배경색과 거의 같다.
@@ -55,20 +65,64 @@ def drop_specks(rgba: np.ndarray, keep: int, reach: int) -> tuple[np.ndarray, li
     return rgba, boxes
 
 
+def split_rows(rgba: np.ndarray, reach: int) -> np.ndarray:
+    """아랫줄 자세를 DROP만큼 내려, 한 자세의 영역에 다른 자세의 조각이 들어오지 않게 한다."""
+    solid = rgba[..., 3] > 0
+    labels, count = ndimage.label(ndimage.binary_dilation(solid, iterations=reach))
+    centers = ndimage.center_of_mass(solid, labels, np.arange(1, count + 1))
+    low = np.array([False] + [y > rgba.shape[0] / 2 for y, _ in centers])[labels]
+    result = np.zeros((rgba.shape[0] + DROP, rgba.shape[1], 4), rgba.dtype)
+    result[:-DROP] = rgba * ~low[..., None]
+    lowered = rgba * low[..., None]
+    result[DROP:] = np.where(lowered[..., 3:] > 0, lowered, result[DROP:])
+    return result
+
+
 def save(rgba: np.ndarray, name: str) -> None:
     rgba[rgba[..., 3] <= 0] = 0
     Image.fromarray(rgba.round().astype(np.uint8), "RGBA").save(TARGET / name, optimize=True)
 
 
-def cut_pose_sheet(name: str, min_hole: int, min_flat: float) -> None:
-    rgba = key_out(load(f"{name}-pose-sheet.png"), near=14, far=44, min_hole=min_hole, min_flat=min_flat)
+def cut_pose_sheet(name: str, min_hole: int, min_flat: float, far=44, floors: tuple = (), retouch=None,
+                   overlapping=False) -> None:
+    rgba = key_out(load(f"{name}-pose-sheet.png"), near=14, far=far, min_hole=min_hole, min_flat=min_flat, floors=floors)
+    if retouch:
+        rgba = retouch(rgba)
     rgba, boxes = drop_specks(rgba, keep=20000, reach=2)
+    if overlapping:
+        rgba, boxes = drop_specks(split_rows(rgba, reach=2), keep=20000, reach=2)
     save(rgba, f"{name}.png")
     # 위 줄 왼쪽부터: 대기, 준비, 정지, 베기, 튕김, 무릎
     boxes.sort(key=lambda b: (b[1] + b[3] / 2 > rgba.shape[0] / 2, b[0] + b[2] / 2))
     print(name)
     for box in boxes:
         print("  Rect2(%d, %d, %d, %d)" % box)
+
+
+def turn_wraith_sword(rgba: np.ndarray) -> np.ndarray:
+    """망령의 베기 자세에서 칼을 손을 축으로 돌린다.
+
+    원화의 칼은 몸 바깥으로 뻗어 있어, 칼날을 접점에 맞추면 몸이 화면 밖으로 밀려난다.
+    """
+    outline = [(390, 984), (410, 977), (440, 981), (452, 978), (460, 971), (470, 966), (482, 973), (497, 977), (530, 974),
+               (560, 984), (558, 998), (530, 1000), (515, 1001), (530, 1030), (640, 1200), (640, 1264), (610, 1264),
+               (478, 1048), (462, 1020), (458, 1003), (420, 1003), (390, 998)]
+    pivot, turn = np.array([975.0, 475.0]), np.radians(60.0)
+    mask = Image.new("L", (rgba.shape[1], rgba.shape[0]))
+    ImageDraw.Draw(mask).polygon(outline, fill=255)
+    inside = np.asarray(mask) > 0
+    sword = rgba * inside[..., None]
+    sword[..., :3] *= sword[..., 3:] / 255.0
+    # 결과의 (행, 열)에서 원본의 (행, 열)을 찾는 회전이다.
+    back = np.array([[np.cos(turn), -np.sin(turn)], [np.sin(turn), np.cos(turn)]])
+    turned = np.dstack([ndimage.affine_transform(sword[..., i], back, pivot - back @ pivot, order=1) for i in range(4)])
+    base = rgba.copy()
+    base[inside] = 0
+    over = turned[..., 3:] / 255.0
+    under = base[..., 3:] / 255.0 * (1.0 - over)
+    total = over + under
+    color = (turned[..., :3] + base[..., :3] * under) / np.maximum(total, 1e-4)
+    return np.dstack([color, total * 255.0])
 
 
 def cut_ui() -> None:
@@ -125,13 +179,15 @@ def bake_shadow(name: str) -> None:
         rows, columns = np.mgrid[:cell_h // 4, :cell_w // 4]
         solid = cell > 0.5
         lowest = np.where(solid.any(axis=0), cell_h - 1 - np.argmax(solid[::-1], axis=0), 0)
-        soles, count = ndimage.label(np.abs(lowest - foot_y) < 42)
+        # 망령의 옷자락처럼 가닥가닥 닿은 곳은 하나로 잇는다.
+        touching = np.pad(np.abs(lowest - foot_y) < 42, 16)
+        soles, count = ndimage.label(ndimage.binary_closing(touching, iterations=12)[16:-16])
         for sole in range(1, count + 1):
             xs = np.nonzero(soles == sole)[0]
             if len(xs) < 10:
                 continue
             wide = len(xs) * 0.42 + 14.0
-            at_x, at_y = xs.mean() / 4, np.percentile(lowest[xs], 70) / 4
+            at_x, at_y = xs.mean() / 4, np.percentile(lowest[xs][touching[16:-16][xs]], 70) / 4
             contact = np.maximum(contact, np.exp(-(((columns - at_x) * 4 / wide) ** 2 + ((rows - at_y) * 4 / 17.0) ** 2)))
         oy, ox = i // 3 * cell_h // 4, i % 3 * cell_w // 4
         atlas[oy:oy + cell_h // 4, ox:ox + cell_w // 4, 0] = cast
@@ -145,8 +201,10 @@ def main() -> None:
     cut_pose_sheet("knight", min_hole=40, min_flat=0.5)
     cut_pose_sheet("skeleton", min_hole=4, min_flat=0.0)
     cut_pose_sheet("goblin", min_hole=14, min_flat=0.25)
+    cut_pose_sheet("wraith", min_hole=4, min_flat=0.0, far=34, retouch=turn_wraith_sword, overlapping=True)
+    cut_pose_sheet("ogre", min_hole=14, min_flat=0.3, floors=((590, 690), (1170, 1280)), overlapping=True)
     cut_ui()
-    for name in ["skeleton", "goblin"]:
+    for name in ["skeleton", "goblin", "wraith", "ogre"]:
         bake_shadow(name)
 
 

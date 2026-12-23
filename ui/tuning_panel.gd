@@ -150,8 +150,10 @@ func _build(enemies: Array[EnemyData]) -> void:
 	_offset_label.add_theme_font_size_override("font_size", 38)
 	column.add_child(_offset_label)
 	column.add_child(_button("평균 오차로 입력 지연 보정", _apply_offset))
-	var choices := HBoxContainer.new()
-	choices.add_theme_constant_override("separation", 20)
+	var choices := GridContainer.new()
+	choices.columns = 2
+	choices.add_theme_constant_override("h_separation", 20)
+	choices.add_theme_constant_override("v_separation", 20)
 	column.add_child(choices)
 	for i in enemies.size():
 		choices.add_child(_button(enemies[i].display_name, _choose.bind(i)))

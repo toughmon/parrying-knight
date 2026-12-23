@@ -32,6 +32,8 @@ func _run() -> void:
 	_test_delay_keeps_windup()
 	_test_feint()
 	_test_counter()
+	_test_boss_phases()
+	_test_boss_finale()
 	_test_defeat_and_retry()
 	_test_records()
 	_test_masher_bot()
@@ -129,8 +131,8 @@ func _advance_and_tap(battle: Battle, offset: float) -> void:
 
 func _test_reacts_on_tap() -> void:
 	# 모든 적의 모든 타격에서, 일찍 눌러도 칼날이 정확히 접점에 와야 한다.
-	for index in 3:
-		for pattern in _enemies()[index].patterns:
+	for index in _enemies().size():
+		for pattern in _all_patterns(_enemies()[index]):
 			var battle := _battle_with(pattern.resource_path, index)
 			for i in pattern.kinds.count(AttackPattern.Kind.STRIKE):
 				_advance_and_tap(battle, -120.0)
@@ -178,13 +180,13 @@ func _test_full_round() -> void:
 		_check(battle.phase == Battle.Phase.CLEAR and battle._stage._lit > 0.9, "처형 뒤 봉화가 켜져 있어야 한다")
 		battle.tap()
 		_check(battle.phase == Battle.Phase.FIGHT and battle._stage._lit == 0.0, "탭하면 바로 다음 판이 시작되어야 한다")
-	_check(battle.enemy_index == 0 and battle.stats.rounds == 4, "마지막 적 다음에는 처음으로 돌아가야 한다")
+	_check(battle.enemy_index == 0 and battle.stats.rounds == battle.enemies.size() + 1, "마지막 적 다음에는 처음으로 돌아가야 한다")
 	battle.free()
 
 
 ## 막든 맞든, 공격하는 내내 발이 바닥 근처에 있어야 한다. 뛰어오른 높이는 그림자가 바닥에 남으므로 뺀다.
 func _test_feet_on_ground() -> void:
-	for index in 3:
+	for index in _enemies().size():
 		var battle := _new_battle(index)
 		var ground := battle._enemy._ground.y
 		var low := INF
@@ -217,7 +219,7 @@ func _test_feet_on_ground() -> void:
 
 
 func _test_cleave() -> void:
-	for index in 3:
+	for index in _enemies().size():
 		var battle := _new_battle(index)
 		while battle.phase == Battle.Phase.FIGHT:
 			_advance_and_tap(battle, 0.0)
@@ -283,6 +285,8 @@ func _test_glints() -> void:
 	var expected := {
 		"res://data/skeleton_strike.tres": [-400.0], "res://data/wraith_delay.tres": [-400.0], "res://data/wraith_feint.tres": [-400.0],
 		"res://data/goblin_strike.tres": [-300.0], "res://data/goblin_double.tres": [-300.0, -190.0],
+		"res://data/ogre_strike.tres": [-550.0], "res://data/ogre_delay.tres": [-550.0], "res://data/ogre_feint.tres": [-550.0],
+		"res://data/ogre_triple.tres": [-550.0, -440.0, -330.0], "res://data/ogre_flurry.tres": [-550.0, -462.0, -374.0, -286.0, -198.0, -110.0],
 	}
 	for path: String in expected:
 		var times := _glint_times(path)
@@ -333,6 +337,55 @@ func _test_counter() -> void:
 	battle.free()
 
 
+func _test_boss_phases() -> void:
+	var battle := _new_battle(3)
+	var first := battle.duel.enemy
+	_check(first.phases().size() == 2, "오우거는 2단계여야 한다")
+	_advance_and_tap(battle, 0.0)
+	# 연타 도중에 균형이 무너지는 경우를 본다.
+	battle.duel.enemy = first.duplicate()
+	battle.duel.enemy.patterns = [load("res://data/ogre_triple.tres")] as Array[AttackPattern]
+	battle.duel.posture = 3.0
+	battle.duel.hearts = 2
+	_advance_and_tap(battle, 0.0)
+	var broken_at := battle.clock.now_ms()
+	_check(battle.phase == Battle.Phase.FIGHT and battle.duel.enemy == first.next_phase, "1단계가 무너지면 처형 대신 2단계로 넘어가야 한다")
+	_check(battle.duel.posture == first.next_phase.posture_max and battle.duel.hearts == 2, "균형은 다시 차고 하트는 그대로여야 한다")
+	_check(battle.duel.resonance == 2 and not battle.duel.attacking, "공명은 이어지고 남은 연타는 끊겨야 한다")
+	_check(is_equal_approx(battle.duel.progress(), 0.5), "기록에는 전체 단계의 절반으로 남아야 한다")
+	_advance_to(battle, broken_at + 600.0)
+	battle._process(0.0)
+	_check(battle._enemy._view.frame == PoseSheet.Frame.KNEEL and battle._enemy._data == first, "먼저 무릎을 꿇어야 한다")
+	_advance_to(battle, broken_at + Enemy.BREAK_MS + 100.0)
+	battle._process(0.0)
+	_check(battle._enemy._view.frame == PoseSheet.Frame.RECOIL and battle._enemy._data == first.next_phase, "2단계 모습으로 일어나 포효해야 한다")
+	_check(battle._hud._phases_left == 1 and battle._feedback._profile == battle.roar, "게이지가 다시 차고 포효 연출이 나와야 한다")
+	_check(battle.stats.hits == 0, "끊긴 연타에 맞으면 안 된다")
+	_wait_attack(battle)
+	_check(battle.duel.runner.begin_ms >= broken_at + Enemy.BREAK_MS + Enemy.ROAR_MS, "포효가 끝나기 전에 공격하면 안 된다")
+	while battle.phase == Battle.Phase.FIGHT:
+		_advance_and_tap(battle, 0.0)
+	_check(battle.phase == Battle.Phase.BROKEN and is_equal_approx(battle.duel.progress(), 1.0), "2단계까지 무너뜨려야 처형할 수 있다")
+	battle.free()
+
+
+func _test_boss_finale() -> void:
+	var boss: EnemyData = _enemies()[3].next_phase
+	var flurries := 0
+	for i in 20:
+		var duel := Duel.new(boss, _bot_tuning, BattleStats.new(), 0.0)
+		for n in 6:
+			_check(duel._pick_pattern() != boss.finale, "균형이 넉넉할 때는 난전이 나오면 안 된다")
+		duel.posture = boss.finale_below
+		_check(duel._pick_pattern() == boss.finale, "막판에 들어서면 바로 난전이 나와야 한다")
+		for n in 6:
+			flurries += int(duel._pick_pattern() == boss.finale)
+	_check(flurries > 10 and flurries < 90, "그 뒤로는 난전이 다른 공격과 섞여야 한다: %d" % flurries)
+	_check(boss.finale.kinds.size() >= 6, "난전은 6연타 이상이어야 한다")
+	var delay: AttackPattern = load("res://data/ogre_delay.tres")
+	_check(delay.windup_ms == load("res://data/ogre_strike.tres").windup_ms and delay.hold_ms >= 300.0, "오우거의 지연타도 준비 동작은 정타와 같아야 한다")
+
+
 func _test_defeat_and_retry() -> void:
 	var battle := _new_battle(1)
 	while battle.phase == Battle.Phase.FIGHT:
@@ -379,7 +432,15 @@ func _clear_rate(enemy: EnemyData, count: int, make_bot: Callable) -> float:
 
 
 func _enemies() -> Array[EnemyData]:
-	return [load("res://data/skeleton.tres"), load("res://data/goblin.tres"), load("res://data/wraith.tres")]
+	return [load("res://data/skeleton.tres"), load("res://data/goblin.tres"), load("res://data/wraith.tres"), load("res://data/ogre.tres")]
+
+
+## 모든 단계의 공격과 난전.
+func _all_patterns(enemy: EnemyData) -> Array[AttackPattern]:
+	var all: Array[AttackPattern] = []
+	for part in enemy.phases():
+		all.append_array(part.all_patterns())
+	return all
 
 
 ## 쉬지 않고 누르는 봇. 끝까지 가는 비율이 1% 미만이어야 연타가 정답이 되지 않는다.
@@ -395,8 +456,8 @@ func _test_masher_bot() -> void:
 		var rate := _clear_rate(enemy, 1500, make)
 		chapter *= rate
 		print("연타 봇 · %s: 승률 %.1f%%" % [enemy.display_name, rate * 100.0])
-	print("연타 봇 · 셋을 내리 이길 확률: %.3f%%" % (chapter * 100.0))
-	_check(chapter < 0.01, "연타 봇이 셋을 내리 이길 확률이 1% 미만이어야 한다")
+	print("연타 봇 · 모두 내리 이길 확률: %.3f%%" % (chapter * 100.0))
+	_check(chapter < 0.01, "연타 봇이 모두 내리 이길 확률이 1% 미만이어야 한다")
 
 
 ## 오차 표준편차 45ms로 누르고, 페인트와 지연타에는 가끔 속는 봇. 난이도 순서를 확인한다.
@@ -421,7 +482,7 @@ func _test_average_bot() -> void:
 	for enemy in _enemies():
 		rates.append(_clear_rate(enemy, 2000, make))
 		print("평균 플레이어 봇 · %s: 승률 %.0f%%" % [enemy.display_name, rates[-1] * 100.0])
-	_check(rates[0] > rates[1] and rates[1] > rates[2], "뒤에 나오는 적일수록 어려워야 한다: %s" % [rates])
+	_check(range(1, rates.size()).all(func(i: int) -> bool: return rates[i - 1] > rates[i]), "뒤에 나오는 적일수록 어려워야 한다: %s" % [rates])
 
 
 var _bot_tuning := CombatTuning.new()

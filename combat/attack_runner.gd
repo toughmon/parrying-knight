@@ -26,7 +26,7 @@ func begin(new_pattern: AttackPattern, now_ms: float) -> void:
 		contacts.append(now_ms + offset)
 	var strikes := strike_indices()
 	for order in strikes.size():
-		var at := contacts[strikes[0]] - pattern.glint_lead_ms + AttackPattern.GLINT_STEP_MS * order
+		var at := contacts[strikes[0]] - pattern.glint_lead_ms + pattern.glint_step_ms() * order
 		_cues.append({at = at, emit = glinted.emit.bind(order), hit = -1})
 	for hit in contacts.size():
 		_cues.append({at = contacts[hit] - pattern.swing_ms, emit = swung.emit.bind(hit), hit = hit})

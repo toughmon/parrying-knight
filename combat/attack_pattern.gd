@@ -13,7 +13,7 @@ const LABELS := {
 	&"gap_ms": "연타·페인트 간격 (ms)",
 	&"recovery_ms": "접점 후 회복 (ms)",
 }
-## 연타를 예고하는 섬광 사이의 간격.
+## 연타를 예고하는 섬광 사이의 간격. 타격이 많으면 첫 접점 전에 다 세도록 좁힌다.
 const GLINT_STEP_MS := 110.0
 
 ## 조절 패널에 나오는 이름.
@@ -23,11 +23,15 @@ const GLINT_STEP_MS := 110.0
 @export_range(400, 2000, 10) var windup_ms := 800.0
 ## 지연타. 준비 동작은 같고, 무기를 든 채 이만큼 더 기다린다.
 @export_range(0, 1500, 10) var hold_ms := 0.0
-## 무기마다 고정한다. 단검 300ms, 장검 400ms.
+## 무기마다 고정한다. 단검 300ms, 장검 400ms, 대형 망치 550ms.
 @export_range(150, 900, 10) var glint_lead_ms := 400.0
 @export_range(60, 400, 10) var swing_ms := 140.0
 @export_range(280, 900, 10) var gap_ms := 320.0
 @export_range(250, 1200, 10) var recovery_ms := 450.0
+
+
+func glint_step_ms() -> float:
+	return minf(GLINT_STEP_MS, glint_lead_ms * 0.8 / maxi(kinds.count(Kind.STRIKE) - 1, 1))
 
 
 ## 공격 시작을 0으로 둔 각 타격의 접점 시각. 페인트는 닿았을 시각이다.

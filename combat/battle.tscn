@@ -6,11 +6,13 @@
 [ext_resource type="Resource" path="res://data/skeleton.tres" id="skeleton"]
 [ext_resource type="Resource" path="res://data/goblin.tres" id="goblin"]
 [ext_resource type="Resource" path="res://data/wraith.tres" id="wraith"]
+[ext_resource type="Resource" path="res://data/ogre.tres" id="ogre"]
 [ext_resource type="Resource" path="res://data/feedback_options.tres" id="options"]
 [ext_resource type="Resource" path="res://data/feedback_good.tres" id="good"]
 [ext_resource type="Resource" path="res://data/feedback_perfect.tres" id="perfect"]
 [ext_resource type="Resource" path="res://data/feedback_execute.tres" id="execute"]
 [ext_resource type="Resource" path="res://data/feedback_hurt.tres" id="hurt"]
+[ext_resource type="Resource" path="res://data/feedback_roar.tres" id="roar"]
 [ext_resource type="Script" path="res://actors/stage.gd" id="stage"]
 [ext_resource type="Script" path="res://actors/enemy.gd" id="enemy"]
 [ext_resource type="Script" path="res://actors/knight.gd" id="knight"]
@@ -22,12 +24,13 @@
 [node name="Battle" type="Node2D"]
 script = ExtResource("battle")
 tuning = ExtResource("tuning")
-enemies = Array[ExtResource("enemy_data")]([ExtResource("skeleton"), ExtResource("goblin"), ExtResource("wraith")])
+enemies = Array[ExtResource("enemy_data")]([ExtResource("skeleton"), ExtResource("goblin"), ExtResource("wraith"), ExtResource("ogre")])
 options = ExtResource("options")
 good = ExtResource("good")
 perfect = ExtResource("perfect")
 execute = ExtResource("execute")
 hurt = ExtResource("hurt")
+roar = ExtResource("roar")
 
 [node name="World" type="Node2D" parent="."]
 

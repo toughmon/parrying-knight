@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="PoseSheet" format=3]
+
+[ext_resource type="Script" path="res://actors/pose_sheet.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/wraith.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/wraith_shadow.png" id="3"]
+
+[resource]
+script = ExtResource("1")
+texture = ExtResource("2")
+shadow = ExtResource("3")
+scale = 1.62
+brightness = 1.55
+flip = false
+contact_frame = 3
+contact = Vector2(399, 1204)
+regions = Array[Rect2]([Rect2(149, 32, 475, 676), Rect2(626, 25, 660, 663), Rect2(1291, 12, 588, 645), Rect2(45, 822, 464, 525), Rect2(662, 701, 600, 633), Rect2(1274, 894, 628, 447)])
+feet = PackedVector2Array(308, 690, 935, 668, 1570, 644, 285, 1308, 915, 1315, 1570, 1322)
+blades = Array[PackedVector2Array]([PackedVector2Array(470, 450, 619, 665), PackedVector2Array(1035, 130, 1280, 30), PackedVector2Array(1669, 205, 1637, 16), PackedVector2Array(445, 1125, 308, 1346), PackedVector2Array(1140, 890, 1256, 706), PackedVector2Array(1735, 1190, 1850, 1310)])
+eyes = Array[PackedVector2Array]([PackedVector2Array(293, 134, 319, 134), PackedVector2Array(901, 214, 927, 214), PackedVector2Array(1548, 336, 1579, 336), PackedVector2Array(284, 930, 313, 930), PackedVector2Array(937, 927, 955, 935), PackedVector2Array()])

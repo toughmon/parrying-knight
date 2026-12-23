@@ -79,6 +79,14 @@ func play_counter(profile: FeedbackProfile, delay_ms: float) -> void:
 		sfx.play(&"execute", profile.sound_db - 7.0, 1.35))
 
 
+## 보스가 다음 단계로 넘어가며 포효한다.
+func play_roar(profile: FeedbackProfile) -> void:
+	_start(profile, 0.0)
+	sfx.play(&"stagger", profile.sound_db, 0.55)
+	sfx.play(&"thump", profile.sound_db, 0.7)
+	sfx.duck_ambient(18.0, 1.2)
+
+
 func play_hurt(profile: FeedbackProfile) -> void:
 	_start(profile, 0.0)
 	sfx.play(&"hurt", profile.sound_db)

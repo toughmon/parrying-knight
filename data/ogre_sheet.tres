@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="PoseSheet" format=3]
+
+[ext_resource type="Script" path="res://actors/pose_sheet.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ogre.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ogre_shadow.png" id="3"]
+
+[resource]
+script = ExtResource("1")
+texture = ExtResource("2")
+shadow = ExtResource("3")
+scale = 1.78
+brightness = 1.25
+flip = false
+contact_frame = 3
+contact = Vector2(440, 1229)
+regions = Array[Rect2]([Rect2(38, 144, 583, 524), Rect2(801, 18, 381, 653), Rect2(1424, 14, 368, 663), Rect2(146, 878, 410, 505), Rect2(702, 766, 542, 576), Rect2(1338, 898, 495, 455)])
+feet = PackedVector2Array(365, 652, 985, 660, 1605, 664, 350, 1320, 1010, 1334, 1580, 1340)
+blades = Array[PackedVector2Array]([PackedVector2Array(215, 490, 85, 480), PackedVector2Array(1000, 205, 1075, 130), PackedVector2Array(1575, 235, 1612, 125), PackedVector2Array(430, 1155, 410, 1362), PackedVector2Array(880, 875, 930, 790), PackedVector2Array(1430, 1200, 1430, 1300)])
+eyes = Array[PackedVector2Array]([PackedVector2Array(408, 206, 434, 206), PackedVector2Array(987, 256, 1013, 256), PackedVector2Array(1558, 346, 1587, 343), PackedVector2Array(339, 942, 366, 941), PackedVector2Array(982, 922, 1001, 920), PackedVector2Array()])

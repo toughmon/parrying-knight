@@ -21,6 +21,7 @@ const RETRY_GUARD_MS := 500.0
 @export var perfect: FeedbackProfile
 @export var execute: FeedbackProfile
 @export var hurt: FeedbackProfile
+@export var roar: FeedbackProfile
 
 var clock := CombatClock.new()
 var duel: Duel
@@ -30,6 +31,7 @@ var phase := Phase.FIGHT
 var enemy_index := 0
 
 var _phase_ms := 0.0
+var _roar_ms := INF
 var _ignited := false
 var _paused := false
 
@@ -66,10 +68,13 @@ func _ready() -> void:
 func _tunable_sections() -> Dictionary:
 	var sections := {"판정": tuning}
 	for enemy in enemies:
-		sections[enemy.display_name] = enemy
-		for pattern in enemy.patterns:
-			sections["%s · %s" % [enemy.display_name, pattern.title]] = pattern
-	sections.merge({"Perfect": perfect, "Good": good, "처형": execute, "피격": hurt, "설정": options})
+		var parts := enemy.phases()
+		for i in parts.size():
+			var title := enemy.display_name if i == 0 else "%s %d단계" % [enemy.display_name, i + 1]
+			sections[title] = parts[i]
+			for pattern in parts[i].all_patterns():
+				sections["%s · %s" % [title, pattern.title]] = pattern
+	sections.merge({"Perfect": perfect, "Good": good, "처형": execute, "피격": hurt, "포효": roar, "설정": options})
 	return sections
 
 
@@ -88,16 +93,18 @@ func start_round() -> void:
 	duel = Duel.new(enemy, tuning, stats, clock.now_ms())
 	duel.attack_started.connect(func() -> void: _enemy.begin_attack(duel.runner))
 	duel.runner.glinted.connect(_on_glinted)
-	duel.runner.swung.connect(func(_hit: int) -> void: _sfx.play(&"swing", -5.0))
+	duel.runner.swung.connect(func(_hit: int) -> void: _sfx.play(&"swing", -5.0, duel.enemy.weapon_pitch))
 	duel.judged.connect(_on_judged)
 	duel.ended.connect(_on_ended)
+	duel.phase_changed.connect(_on_phase_changed)
 	phase = Phase.FIGHT
+	_roar_ms = INF
 	_ignited = false
 	_feedback.reset()
 	_stage.reset()
 	_enemy.setup(enemy)
 	_knight.reset()
-	_hud.reset(enemy.display_name, Duel.HEARTS)
+	_hud.reset(enemy.display_name, Duel.HEARTS, enemy.phases().size())
 	if stats.rounds == 1:
 		_hud.set_prompt("칼이 맞닿는 순간 탭!")
 
@@ -137,6 +144,10 @@ func _process(delta: float) -> void:
 	match phase:
 		Phase.FIGHT:
 			duel.update(now)
+			if now >= _roar_ms:
+				_roar_ms = INF
+				_feedback.play_roar(roar)
+				_hud.begin_phase(duel.enemy.phases().size())
 		Phase.EXECUTE:
 			_update_execute(now)
 	var visual_dt := _feedback.tick(delta)
@@ -150,7 +161,7 @@ func _process(delta: float) -> void:
 func _on_glinted(order: int) -> void:
 	_enemy.glint(clock.now_ms(), order)
 	# 연타를 예고하는 소리는 한 음씩 올라가 횟수를 귀로도 셀 수 있다.
-	_sfx.play(&"glint", -9.0, pow(2.0, order * 3.0 / 12.0))
+	_sfx.play(&"glint", -9.0, duel.enemy.weapon_pitch * pow(2.0, order * 3.0 / 12.0))
 
 
 func _on_judged(verdict: Duel.Verdict) -> void:
@@ -181,6 +192,14 @@ func _parried(now: float, profile: FeedbackProfile, verdict: Duel.Verdict) -> vo
 		_feedback.play_counter(profile, profile.hitstop_ms + Knight.COUNTER_DELAY_MS)
 
 
+## 보스는 한 번 무릎을 꿇었다가 포효하며 일어난다.
+func _on_phase_changed() -> void:
+	var now := clock.now_ms()
+	_roar_ms = now + Enemy.BREAK_MS
+	_enemy.break_phase(now + perfect.hitstop_ms + 60.0, _roar_ms, duel.enemy)
+	_sfx.play(&"stagger", -3.0, 0.8)
+
+
 func _on_ended(won: bool) -> void:
 	var now := clock.now_ms()
 	_phase_ms = now
@@ -193,12 +212,12 @@ func _on_ended(won: bool) -> void:
 	phase = Phase.DEFEAT
 	_knight.fall(now)
 	_sfx.play(&"stagger", -6.0, 0.8)
-	_hud.show_defeat(stats, duel.posture_ratio(), _submit_record(false))
+	_hud.show_defeat(stats, duel.progress(), _submit_record(false))
 	_hud.set_prompt("탭하여 다시")
 
 
 func _submit_record(won: bool) -> RecordBook.Entry:
-	return records.submit(duel.enemy.id, won, 1.0 - duel.posture_ratio(), stats.perfect_ratio())
+	return records.submit(enemies[enemy_index].id, won, duel.progress(), stats.perfect_ratio())
 
 
 func _begin_execute(now: float) -> void:

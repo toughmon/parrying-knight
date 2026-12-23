@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyData" format=3]
+
+[ext_resource type="Script" path="res://combat/enemy_data.gd" id="1"]
+[ext_resource type="Script" path="res://combat/attack_pattern.gd" id="2"]
+[ext_resource type="Resource" path="res://data/ogre_sheet.tres" id="3"]
+[ext_resource type="Resource" path="res://data/ogre_triple.tres" id="4"]
+[ext_resource type="Resource" path="res://data/ogre_feint.tres" id="5"]
+[ext_resource type="Resource" path="res://data/ogre_flurry.tres" id="6"]
+
+[resource]
+script = ExtResource("1")
+id = &"ogre"
+display_name = "성문지기 오우거"
+posture_max = 36.0
+patterns = Array[ExtResource("2")]([ExtResource("4"), ExtResource("5")])
+sheet = ExtResource("3")
+tint = Color(1, 0.84, 0.82, 1)
+eye_color = Color(1, 0.26, 0.2, 1)
+weapon_pitch = 0.72
+finale = ExtResource("6")
+finale_below = 18.0
