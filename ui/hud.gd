@@ -1,6 +1,6 @@
 class_name Hud
 extends CanvasLayer
-## 균형 게이지, 하트, 공명, 판정 글자, 결과 화면.
+## 균형 게이지, 하트, 공명, 판정 글자, 콤보, 결과 화면.
 
 signal tune_pressed
 
@@ -11,6 +11,8 @@ const HEART := preload("res://assets/sprites/ui_heart.png")
 const GAUGE_FILL := Rect2(75, 40, 608, 68)
 const HEART_PX := 88.0
 const RING_PX := 190.0
+## 연속 Perfect가 이만큼 이어지면 화면 가운데에 콤보를 크게 띄운다.
+const COMBO_FROM := 2
 
 const GOLD := Color(1.0, 0.82, 0.48)
 const ORANGE := Color(1.0, 0.6, 0.24)
@@ -23,6 +25,7 @@ var _bar := Control.new()
 var _hearts := Control.new()
 var _ring := Control.new()
 var _judgement := _label(64, GOLD)
+var _combo := Control.new()
 var _resonance := _label(92, GOLD)
 var _resonance_caption := _label(34, PALE)
 var _prompt := _label(58, GOLD)
@@ -41,6 +44,7 @@ var _heart_flash := 0.0
 var _resonance_count := 0
 var _time := 0.0
 var _judgement_tween: Tween
+var _combo_tween: Tween
 var _result_center := Vector2.ZERO
 
 
@@ -61,9 +65,10 @@ func _ready() -> void:
 	_bar.draw.connect(_draw_bar)
 	_hearts.draw.connect(_draw_hearts)
 	_ring.draw.connect(_draw_ring)
-	for control: Control in [_bar, _hearts, _ring]:
+	_combo.draw.connect(_draw_combo)
+	for control: Control in [_bar, _hearts, _ring, _combo]:
 		control.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for control: Control in [_bar, _name, _hearts, _ring, _judgement, _resonance, _resonance_caption, _prompt, _result, _tune]:
+	for control: Control in [_bar, _name, _hearts, _ring, _judgement, _combo, _resonance, _resonance_caption, _prompt, _result, _tune]:
 		_root.add_child(control)
 
 
@@ -84,6 +89,8 @@ func layout(size: Vector2, contact_y: float, safe_top: float) -> void:
 	_place(_bar, Rect2(130, safe_top + 78, size.x - 260, 104))
 	_place(_tune, Rect2(size.x - 160, safe_top + 14, 130, 62))
 	_place(_judgement, Rect2(20, contact_y + 60, 380, 90))
+	# 무기의 섬광보다 아래, 접점의 불꽃보다 위. 다음 공격의 신호를 가리지 않는다.
+	_place(_combo, Rect2(0, contact_y - 560, size.x, 380))
 	_place(_prompt, Rect2(240, size.y - 170, size.x - 480, 90))
 	var ring := Rect2(34, size.y - RING_PX - 50, RING_PX, RING_PX)
 	_place(_ring, ring)
@@ -139,12 +146,35 @@ func set_hearts(count: int) -> void:
 
 
 func set_resonance(count: int) -> void:
+	if count == 0:
+		_hide_combo()
+	elif count > _resonance_count and count >= COMBO_FROM:
+		_pop_combo(count)
 	_resonance_count = count
 	_resonance.visible = count > 0
 	_resonance.text = str(count)
 	if count > 0:
 		_resonance.scale = Vector2.ONE * minf(1.35 + count * 0.03, 1.7)
 		create_tween().tween_property(_resonance, "scale", Vector2.ONE, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+
+
+## 길게 이어질수록 크게 튀어나온다. 반격이 나가는 순간에는 한 번 더 크다.
+## 적의 몸 위에 뜨므로 잠깐만 또렷하고 곧 옅어진다.
+func _pop_combo(count: int) -> void:
+	_hide_combo()
+	_combo.modulate.a = 1.0
+	_combo.scale = Vector2.ONE * (1.7 if count % Duel.COUNTER_EVERY == 0 else 1.4)
+	_combo_tween = create_tween()
+	_combo_tween.tween_property(_combo, "scale", Vector2.ONE, 0.14).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_combo_tween.tween_interval(0.2)
+	_combo_tween.tween_property(_combo, "modulate:a", 0.0, 0.45)
+	_combo.queue_redraw()
+
+
+func _hide_combo() -> void:
+	if _combo_tween:
+		_combo_tween.kill()
+	_combo.modulate.a = 0.0
 
 
 func set_prompt(text: String) -> void:
@@ -262,6 +292,27 @@ func _draw_hearts() -> void:
 			tint = tint.lerp(Color(2.0, 1.6, 1.6), _heart_flash)
 		var center := Vector2((i + 0.5) * HEART_PX, HEART_PX / 2.0)
 		_hearts.draw_texture_rect(HEART, Rect2(center - Vector2.ONE * size / 2.0, Vector2.ONE * size), false, tint)
+
+
+## 큰 숫자 아래에 COMBO를 놓는다.
+## 숫자가 커질 때마다 글자를 새로 만들지 않도록, 글자 크기는 그대로 두고 늘려 그린다.
+func _draw_combo() -> void:
+	var center := _combo.size / 2.0
+	if _resonance_count < COMBO_FROM:
+		# 보이지 않을 때 숫자를 모두 그려 두어, 첫 콤보에서 큰 글자를 만드느라 멈칫하지 않게 한다.
+		_draw_centered("0123456789", center, 260, 1.0, GOLD)
+		return
+	_draw_centered(str(_resonance_count), center + Vector2(0, 50), 260, 0.85 + 0.035 * mini(_resonance_count, 10), GOLD)
+	_draw_centered("COMBO", center + Vector2(0, 140), 76, 1.0, ORANGE)
+
+
+## at은 글자 밑줄의 가운데.
+func _draw_centered(text: String, at: Vector2, font_size: int, grow: float, color: Color) -> void:
+	var font := _judgement.get_theme_font(&"font")
+	var start := Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x / 2.0, 0)
+	_combo.draw_set_transform(at, 0.0, Vector2.ONE * grow)
+	_combo.draw_string_outline(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 22, Color(0.02, 0.027, 0.05, 0.85))
+	_combo.draw_string(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 ## 고리는 다음 반격까지 남은 공명을 보여 준다.

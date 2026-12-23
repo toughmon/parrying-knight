@@ -33,6 +33,7 @@ func _run() -> void:
 	_test_delay_keeps_windup()
 	_test_feint()
 	_test_counter()
+	_test_combo_display()
 	_test_boss_phases()
 	_test_boss_finale()
 	_test_defeat_and_retry()
@@ -358,6 +359,24 @@ func _test_counter() -> void:
 	_check(battle.duel.posture == maximum - 12.0, "Perfect 4번은 균형을 12 깎아야 한다")
 	_advance_and_tap(battle, 0.0)
 	_check(battle.duel.posture == maximum - 21.0, "5번째 Perfect는 반격으로 6을 더 깎아야 한다")
+	battle.free()
+
+
+func _test_combo_display() -> void:
+	var battle := _battle_with("res://data/goblin_strike.tres", 1)
+	var combo: Control = battle._hud._combo
+	_advance_and_tap(battle, 0.0)
+	_check(combo.modulate.a == 0.0, "Perfect 한 번은 콤보가 아니다")
+	_advance_and_tap(battle, 0.0)
+	_check(combo.modulate.a == 1.0 and battle._hud._resonance_count == 2, "연속 Perfect부터 콤보가 보여야 한다")
+	_advance_and_tap(battle, -100.0)
+	_check(battle.stats.goods == 1 and combo.modulate.a == 0.0, "Good이 끼면 콤보가 바로 사라져야 한다")
+	_advance_and_tap(battle, 0.0)
+	_advance_and_tap(battle, 0.0)
+	_check(combo.modulate.a == 1.0 and battle._hud._resonance_count == 2, "끊긴 콤보는 처음부터 다시 세야 한다")
+	battle._hud._hide_combo()
+	battle._hud.set_resonance(2)
+	_check(combo.modulate.a == 0.0, "헛침처럼 횟수가 그대로일 때는 다시 튀어나오면 안 된다")
 	battle.free()
 
 
