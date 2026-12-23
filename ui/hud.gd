@@ -1,8 +1,16 @@
 class_name Hud
 extends CanvasLayer
-## 균형 게이지, 공명, 판정 글자, 결과 화면.
+## 균형 게이지, 하트, 공명, 판정 글자, 결과 화면.
 
 signal tune_pressed
+
+const GAUGE := preload("res://assets/sprites/ui_gauge.png")
+const RING := preload("res://assets/sprites/ui_ring.png")
+const HEART := preload("res://assets/sprites/ui_heart.png")
+## 게이지 그림에서 차오르는 부분.
+const GAUGE_FILL := Rect2(75, 40, 608, 68)
+const HEART_PX := 88.0
+const RING_PX := 190.0
 
 const GOLD := Color(1.0, 0.82, 0.48)
 const ORANGE := Color(1.0, 0.6, 0.24)
@@ -12,8 +20,10 @@ const RED := Color(0.95, 0.36, 0.38)
 var _root := Control.new()
 var _name := _label(46, PALE)
 var _bar := Control.new()
+var _hearts := Control.new()
+var _ring := Control.new()
 var _judgement := _label(64, GOLD)
-var _resonance := _label(120, GOLD)
+var _resonance := _label(92, GOLD)
 var _resonance_caption := _label(34, PALE)
 var _prompt := _label(58, GOLD)
 var _result := _label(50, PALE)
@@ -22,25 +32,36 @@ var _tune := Button.new()
 var _posture := 1.0
 var _posture_shown := 1.0
 var _bar_flash := 0.0
+var _hearts_left := 0
+var _hearts_max := 0
+var _heart_flash := 0.0
+var _resonance_count := 0
 var _time := 0.0
 var _judgement_tween: Tween
+var _result_center := Vector2.ZERO
 
 
 func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
-	_name.text = "해골 병사"
 	_resonance_caption.text = "공명"
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color(0.02, 0.027, 0.05, 0.72)
+	panel.set_corner_radius_all(18)
+	panel.set_content_margin_all(44)
+	_result.add_theme_stylebox_override("normal", panel)
 	_tune.text = "조절"
 	_tune.add_theme_font_size_override("font_size", 38)
 	_tune.focus_mode = Control.FOCUS_NONE
 	_tune.pressed.connect(tune_pressed.emit)
 	_bar.draw.connect(_draw_bar)
-	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for control: Control in [_name, _bar, _judgement, _resonance, _resonance_caption, _prompt, _result, _tune]:
+	_hearts.draw.connect(_draw_hearts)
+	_ring.draw.connect(_draw_ring)
+	for control: Control in [_bar, _hearts, _ring]:
+		control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for control: Control in [_bar, _name, _hearts, _ring, _judgement, _resonance, _resonance_caption, _prompt, _result, _tune]:
 		_root.add_child(control)
-	reset()
 
 
 static func _label(font_size: int, color: Color) -> Label:
@@ -56,14 +77,17 @@ static func _label(font_size: int, color: Color) -> Label:
 
 
 func layout(size: Vector2, contact_y: float, safe_top: float) -> void:
-	_place(_name, Rect2(200, safe_top + 28, size.x - 400, 56))
-	_place(_bar, Rect2(140, safe_top + 96, size.x - 280, 26))
-	_place(_tune, Rect2(size.x - 160, safe_top + 22, 130, 66))
+	_place(_name, Rect2(200, safe_top + 20, size.x - 400, 56))
+	_place(_bar, Rect2(130, safe_top + 78, size.x - 260, 104))
+	_place(_tune, Rect2(size.x - 160, safe_top + 14, 130, 62))
 	_place(_judgement, Rect2(20, contact_y + 60, 380, 90))
 	_place(_prompt, Rect2(240, size.y - 170, size.x - 480, 90))
-	_place(_resonance_caption, Rect2(20, size.y - 250, 240, 44))
-	_place(_resonance, Rect2(20, size.y - 215, 240, 130))
-	_place(_result, Rect2(80, contact_y - 560, size.x - 160, 520))
+	var ring := Rect2(34, size.y - RING_PX - 50, RING_PX, RING_PX)
+	_place(_ring, ring)
+	_place(_resonance, ring)
+	_place(_resonance_caption, Rect2(34, ring.position.y - 46, RING_PX, 44))
+	_place(_hearts, Rect2(size.x - 34 - HEART_PX * Duel.HEARTS, size.y - 160, HEART_PX * Duel.HEARTS, HEART_PX))
+	_result_center = Vector2(size.x / 2.0, contact_y - 400)
 
 
 static func _place(control: Control, rect: Rect2) -> void:
@@ -77,13 +101,17 @@ func owns_touch(at: Vector2) -> bool:
 	return _tune.get_global_rect().grow(20).has_point(at)
 
 
-func reset() -> void:
+func reset(enemy_name: String, hearts: int) -> void:
+	_name.text = enemy_name
 	_posture = 1.0
 	_posture_shown = 1.0
+	_hearts_left = hearts
+	_hearts_max = hearts
+	_heart_flash = 0.0
 	_judgement.modulate.a = 0.0
 	_result.visible = false
-	_name.visible = true
-	_bar.visible = true
+	for control: Control in [_name, _bar, _hearts, _ring, _resonance_caption]:
+		control.visible = true
 	set_resonance(0)
 	set_prompt("")
 
@@ -93,9 +121,14 @@ func set_posture(ratio: float) -> void:
 	_bar_flash = 1.0
 
 
+func set_hearts(count: int) -> void:
+	_hearts_left = count
+	_heart_flash = 1.0
+
+
 func set_resonance(count: int) -> void:
+	_resonance_count = count
 	_resonance.visible = count > 0
-	_resonance_caption.visible = count > 0
 	_resonance.text = str(count)
 	if count > 0:
 		_resonance.scale = Vector2.ONE * minf(1.35 + count * 0.03, 1.7)
@@ -106,16 +139,19 @@ func set_prompt(text: String) -> void:
 	_prompt.text = text
 
 
-func show_judgement(result: ParryJudge.Result, offset_ms: float) -> void:
-	var direction := "빨랐다" if offset_ms < 0.0 else "늦었다"
-	var detail := "" if is_nan(offset_ms) else "%dms %s" % [roundi(absf(offset_ms)), direction]
-	match result:
+func show_verdict(verdict: Duel.Verdict) -> void:
+	var direction := "빨랐다" if verdict.offset_ms < 0.0 else "늦었다"
+	var detail := "" if is_nan(verdict.offset_ms) else "%dms %s" % [roundi(absf(verdict.offset_ms)), direction]
+	match verdict.result:
 		ParryJudge.Result.PERFECT:
-			_pop("PERFECT", GOLD, 64)
+			_pop("공명 반격!" if verdict.counter else "PERFECT", GOLD, 64)
 		ParryJudge.Result.GOOD:
 			_pop("GOOD\n" + detail, PALE, 46)
 		ParryJudge.Result.WHIFF:
-			_pop(detail if detail else "헛침", ORANGE, 46)
+			if verdict.fooled:
+				_pop("속았다!\n섬광을 기다려라", ORANGE, 46)
+			else:
+				_pop(detail if detail else "헛침", ORANGE, 46)
 		ParryJudge.Result.HIT:
 			_pop("피격", RED, 60)
 
@@ -134,34 +170,82 @@ func _pop(text: String, color: Color, font_size: int) -> void:
 	_judgement_tween.tween_property(_judgement, "modulate:a", 0.0, 0.25)
 
 
-func show_result(stats: BattleStats) -> void:
-	_name.visible = false
-	_bar.visible = false
-	set_resonance(0)
+func show_victory(stats: BattleStats, record: RecordBook.Entry) -> void:
+	_show_result("%sPerfect %d%%   (최고 %d%%)\n최고 공명 %d\n피격 %d   헛침 %d\n%s\n도전 %d번, 승리 %d번" % [
+		"신기록!\n\n" if record.improved else "", roundi(stats.perfect_ratio() * 100.0), roundi(record.best_perfect * 100.0),
+		stats.best_resonance, stats.hits, stats.whiffs, stats.offset_text(), record.tries, record.wins,
+	])
+
+
+func show_defeat(stats: BattleStats, posture_left: float, record: RecordBook.Entry) -> void:
+	_show_result("쓰러졌다%s\n\n무너뜨린 균형 %d%%   (최고 %d%%)\nPerfect %d%%   최고 공명 %d\n%s\n도전 %d번" % [
+		"\n신기록!" if record.improved else "", roundi((1.0 - posture_left) * 100.0), roundi(record.best_progress * 100.0),
+		roundi(stats.perfect_ratio() * 100.0), stats.best_resonance, stats.offset_text(), record.tries,
+	])
+
+
+func _show_result(text: String) -> void:
+	for control: Control in [_name, _bar, _hearts, _ring, _resonance, _resonance_caption]:
+		control.visible = false
 	_result.visible = true
-	_result.text = "봉화가 켜졌다\n\nPerfect %d%%   최고 공명 %d\n피격 %d   헛침 %d\n%s" % [
-		roundi(stats.perfect_ratio() * 100.0), stats.best_resonance, stats.hits, stats.whiffs, stats.offset_text(),
-	]
+	_result.text = text
+	_result.reset_size()
+	_result.position = _result_center - _result.size / 2.0
 	_result.modulate.a = 0.0
-	create_tween().tween_property(_result, "modulate:a", 1.0, 0.4)
+	create_tween().tween_property(_result, "modulate:a", 1.0, 0.25)
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	_posture_shown = move_toward(_posture_shown, _posture, delta * 0.7)
 	_bar_flash = move_toward(_bar_flash, 0.0, delta * 4.0)
+	_heart_flash = move_toward(_heart_flash, 0.0, delta * 2.5)
 	_prompt.modulate.a = 0.65 + 0.35 * sin(_time * 7.0)
-	_bar.queue_redraw()
+	for control: Control in [_bar, _hearts, _ring]:
+		control.queue_redraw()
 
 
+## 그림에는 가득 찬 게이지가 그려져 있다. 깎인 만큼 양쪽 끝에서 어둡게 덮는다.
 func _draw_bar() -> void:
-	var size := _bar.size
-	_bar.draw_rect(Rect2(Vector2.ZERO, size).grow(5), Color(0.3, 0.38, 0.55))
-	_bar.draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.04, 0.08))
-	_draw_centered(_posture_shown, Color(1.0, 0.95, 0.85))
-	_draw_centered(_posture, PALE.lerp(Color.WHITE, _bar_flash))
+	var fit := _bar.size / GAUGE.get_size()
+	_bar.draw_texture_rect(GAUGE, Rect2(Vector2.ZERO, _bar.size), false)
+	var fill := Rect2(GAUGE_FILL.position * fit, GAUGE_FILL.size * fit)
+	_draw_drained(fill, _posture, Color(1.0, 0.95, 0.85))
+	_draw_drained(fill, _posture_shown, Color(0.02, 0.028, 0.055))
+	if _bar_flash > 0.0:
+		var width := fill.size.x * _posture
+		_bar.draw_rect(Rect2(fill.get_center().x - width / 2.0, fill.position.y, width, fill.size.y), Color(1, 1, 1, 0.7 * _bar_flash))
 
 
-func _draw_centered(ratio: float, color: Color) -> void:
-	var width := _bar.size.x * ratio
-	_bar.draw_rect(Rect2((_bar.size.x - width) / 2.0, 0, width, _bar.size.y), color)
+func _draw_drained(fill: Rect2, ratio: float, color: Color) -> void:
+	var gap := fill.size.x * (1.0 - ratio) / 2.0
+	if gap > 0.0:
+		_bar.draw_rect(Rect2(fill.position, Vector2(gap, fill.size.y)), color)
+		_bar.draw_rect(Rect2(fill.end.x - gap, fill.position.y, gap, fill.size.y), color)
+
+
+## 잃은 하트는 어두워지고 작아진다. 색만으로 구분하지 않는다.
+func _draw_hearts() -> void:
+	for i in _hearts_max:
+		var alive := i < _hearts_left
+		var just_lost := i == _hearts_left and _heart_flash > 0.0
+		var size := HEART_PX * (1.0 if alive else 0.62)
+		var tint := Color.WHITE if alive else Color(0.28, 0.32, 0.42)
+		if just_lost:
+			size = lerpf(size, HEART_PX * 1.5, _heart_flash)
+			tint = tint.lerp(Color(2.0, 1.6, 1.6), _heart_flash)
+		var center := Vector2((i + 0.5) * HEART_PX, HEART_PX / 2.0)
+		_hearts.draw_texture_rect(HEART, Rect2(center - Vector2.ONE * size / 2.0, Vector2.ONE * size), false, tint)
+
+
+## 고리는 다음 반격까지 남은 공명을 보여 준다.
+func _draw_ring() -> void:
+	var tint := Color.WHITE if _resonance_count > 0 else Color(0.5, 0.55, 0.65)
+	_ring.draw_texture_rect(RING, Rect2(Vector2.ZERO, _ring.size), false, tint)
+	if _resonance_count == 0:
+		return
+	var filled := (_resonance_count - 1) % Duel.COUNTER_EVERY + 1
+	var step := TAU / Duel.COUNTER_EVERY
+	for i in filled:
+		_ring.draw_arc(_ring.size / 2.0, RING_PX * 0.415, -PI / 2 + step * i + 0.07, -PI / 2 + step * (i + 1) - 0.07, 16,
+				GOLD if filled == Duel.COUNTER_EVERY else ORANGE, 13.0, true)

@@ -1,299 +1,290 @@
 class_name Enemy
 extends Figure
-## 해골 병사. 원점은 접점이다.
-## 자세를 시각의 함수로 계산하므로 화면이 멈춰도 판정과 어긋나지 않는다.
+## 적. 자세를 판정 시계의 함수로 계산하므로 화면이 멈춰도 판정과 어긋나지 않는다.
 
-const BONE := Color(0.58, 0.5, 0.39)
-const BONE_DARK := Color(0.2, 0.17, 0.15)
-const STEEL := Color(0.42, 0.45, 0.53)
-const CLOTH := Color(0.36, 0.15, 0.18)
-const BLADE := Color(0.72, 0.77, 0.86)
-const EYE := Color(0.62, 0.86, 1.0)
-
-const BLADE_LENGTH := 540.0
 const PASS_THROUGH_MS := 80.0
-const GLINT_MS := 200.0
-const KNEEL_MS := 420.0
-const DEATH_S := 0.75
+const GLINT_MS := 210.0
+const TRAIL_MS := 120.0
+const KNEEL_MS := 380.0
+const DEATH_S := 1.0
+## 베는 순간 바닥에서 앞으로 내딛는 거리.
+const STEP := 22.0
+## 덮쳐 올 때 뛰어오르는 높이.
+const LEAP := 26.0
+## 베는 순간 앞으로 나오며 커지는 정도.
+const LUNGE := 1.1
+## 휘두르는 동안 이 지점까지는 정지 자세로 덮쳐 오고, 그 뒤로 베기 자세가 된다.
+const STRIKE_FROM := 0.4
 
-class Pose:
-	var hands: Vector2
-	var angle: float
-	var reach := 1.0
-	var torso := Vector2.ZERO
-	var head := Vector2.ZERO
+class Hit:
+	var at_ms: float
+	var feint: bool
+	var parried_ms := INF
+	var hitstop_ms := 0.0
+	var recoil := 0.0
 
-	func _init(p_hands: Vector2, p_angle_deg: float, p_reach: float, p_torso: Vector2, p_head: Vector2) -> void:
-		hands = p_hands
-		angle = deg_to_rad(p_angle_deg)
-		reach = p_reach
-		torso = p_torso
-		head = p_head
+	func resolved_ms() -> float:
+		return parried_ms if parried_ms < INF else at_ms
 
-	func blend(to: Pose, w: float) -> Pose:
-		return Pose.new(hands.lerp(to.hands, w), rad_to_deg(lerpf(angle, to.angle, w)),
-				lerpf(reach, to.reach, w), torso.lerp(to.torso, w), head.lerp(to.head, w))
-
-var _idle := Pose.new(Vector2(250, -400), -62, 0.95, Vector2.ZERO, Vector2.ZERO)
-var _raised := Pose.new(Vector2(225, -690), -66, 0.6, Vector2(-25, -15), Vector2(-15, 5))
-var _coiled := Pose.new(Vector2(250, -715), -54, 0.55, Vector2(-45, -25), Vector2(-20, 10))
-var _contact := Pose.new(Vector2(235, -270), 131, 1.05, Vector2(45, 70), Vector2(15, 35))
-var _through := Pose.new(Vector2(150, -170), 122, 1.15, Vector2(60, 110), Vector2(15, 50))
-var _recoiled := Pose.new(Vector2(310, -800), -78, 0.9, Vector2(-70, -70), Vector2(-45, -20))
-var _kneeling := Pose.new(Vector2(300, -70), 62, 0.8, Vector2(10, 235), Vector2(20, 80))
-
+var _data: EnemyData
+## 평소 발이 놓이는 곳. 베는 자세의 발 위치에서 구하므로 공격할 때 바닥에서 뜨지 않는다.
+var _ground := Vector2.ZERO
 var _pattern: AttackPattern
-var _contact_ms := INF
-var _glint_ms := -INF
-var _react_ms := -INF
-var _react_from: Pose
-var _hitstop_ms := 0.0
-var _recoil := 0.0
+var _begin_ms := 0.0
+var _hits: Array[Hit] = []
+## [번쩍인 시각, 칼날 번호]
+var _glints: Array[Vector2] = []
 var _kneel_ms := INF
-var _death := 0.0
 var _dying := false
+var _death := 0.0
 var _now := 0.0
-var _pose := _idle
+var _cleave: Cleave
 
 
-func reset() -> void:
+func _ready() -> void:
+	super()
+	_cleave = Cleave.new(_body.material, _rim.material)
+	add_child(_cleave)
+
+
+func setup(data: EnemyData) -> void:
+	_data = data
+	set_sheet(data.sheet)
+	_ground = Vector2(0, _contact_view(0.0, LUNGE).foot.y - STEP)
+	_pivot.modulate = data.tint
+	_hits.clear()
+	_glints.clear()
 	_pattern = null
-	_contact_ms = INF
-	_react_ms = -INF
-	_glint_ms = -INF
 	_kneel_ms = INF
-	_death = 0.0
 	_dying = false
-	modulate = Color.WHITE
+	_death = 0.0
+	_pivot.visible = true
+	_cleave.visible = false
+	_shadow_fade = 1.0
 
 
-func begin_attack(pattern: AttackPattern, contact_ms: float) -> void:
-	_pattern = pattern
-	_contact_ms = contact_ms
-	_react_ms = -INF
+func begin_attack(runner: AttackRunner) -> void:
+	_pattern = runner.pattern
+	_begin_ms = runner.begin_ms
+	_hits.clear()
+	_glints.clear()
+	for i in runner.contacts.size():
+		var hit := Hit.new()
+		hit.at_ms = runner.contacts[i]
+		hit.feint = _pattern.kinds[i] == AttackPattern.Kind.FEINT
+		_hits.append(hit)
 
 
-func glint(now_ms: float) -> void:
-	_glint_ms = now_ms
+## 쌍검은 왼쪽과 오른쪽이 번갈아 번쩍인다.
+func glint(now_ms: float, order: int) -> void:
+	_glints.append(Vector2(now_ms, order % sheet.blade_count()))
 
 
 ## 막혔다. 무기를 그 즉시 접점으로 옮기고 정지시킨 뒤 튕겨 낸다.
-func deflected(now_ms: float, hitstop_ms: float, recoil: float) -> void:
-	_react_from = _attack_pose(now_ms - _contact_ms)
-	_react_ms = now_ms
-	_hitstop_ms = hitstop_ms
-	_recoil = recoil
+func deflected(now_ms: float, index: int, hitstop_ms: float, recoil: float) -> void:
+	var hit := _hits[index]
+	hit.parried_ms = now_ms
+	hit.hitstop_ms = hitstop_ms
+	hit.recoil = recoil
 
 
 func kneel(at_ms: float) -> void:
 	_kneel_ms = at_ms
 
 
+## 처형. 칼자국을 따라 둘로 갈라진다.
 func die() -> void:
+	if _dying:
+		return
 	_dying = true
+	_pivot.visible = false
+	var region := sheet.regions[_view.frame]
+	var corners := PackedVector2Array()
+	for corner: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
+		corners.append(_place(_view, region.position + region.size * corner))
+	var to_sheet := Transform2D(0.0, sheet.feet[_view.frame]) * _transform_of(_view).affine_inverse()
+	_cleave.cut(sheet.texture, _data.tint, corners, to_sheet, ContactFx.SLASH_FROM, ContactFx.SLASH_TO)
 
 
 ## now_ms는 판정 시계, dt는 슬로모션이 적용된 화면 시간이다.
 func tick(now_ms: float, dt: float) -> void:
 	_now = now_ms
-	_pose = _pose_at(now_ms)
 	if _dying:
 		_death = minf(_death + dt / DEATH_S, 1.0)
-		modulate.a = 1.0 - smoothstep(0.55, 1.0, _death)
-	var shapes := _build(_pose)
-	if _dying:
-		_scatter(shapes)
-	_redraw(shapes)
+		_cleave.pose(_death)
+		_shadow_fade = _cleave.modulate.a
+	_show(_view_at(now_ms))
 
 
-## 처형: 뼈와 갑옷 조각이 접점에서 바깥으로 튕겨 흩어진다.
-func _scatter(shapes: Array[Array]) -> void:
-	var t := _death * DEATH_S
-	var spread := (1.0 - exp(-4.0 * t)) / 4.0
-	for i in shapes.size():
-		var points: PackedVector2Array = shapes[i][0]
-		var center := Vector2.ZERO
-		for point in points:
-			center += point / points.size()
-		# 조각마다 고정된 값이라 프레임이 바뀌어도 떨리지 않는다.
-		var noise := fposmod(sin(i * 12.9898) * 43758.5453, 1.0)
-		var dir := (center - Vector2(0, -120)).normalized().rotated((noise - 0.5) * 1.1)
-		var move := dir * lerpf(900.0, 2300.0, noise) * spread + Vector2(0, 900.0 * t * t)
-		shapes[i][0] = Transform2D((noise - 0.5) * 9.0 * spread * 4.0, center + move) * offset_all(points, -center)
-
-
-func _pose_at(now: float) -> Pose:
+func _view_at(now: float) -> View:
 	if now >= _kneel_ms:
-		var w := clampf((now - _kneel_ms) / KNEEL_MS, 0.0, 1.0)
-		return _reaction_pose(_kneel_ms).blend(_kneeling, ease(w, 3.0) if w < 1.0 else 1.0)
-	if _react_ms > -INF:
-		return _reaction_pose(now)
-	if _pattern:
-		return _attack_pose(now - _contact_ms)
-	return _breathing(now)
+		return _kneel_view(now - _kneel_ms)
+	var last := -1
+	for i in _hits.size():
+		if _hits[i].resolved_ms() <= now:
+			last = i
+	var next := last + 1
+	if next < _hits.size():
+		var left := _hits[next].at_ms - now
+		if left <= _pattern.swing_ms:
+			return _swing_view(next, 1.0 - left / _pattern.swing_ms)
+		if last < 0:
+			return _windup_view(now)
+	if last >= 0:
+		return _after_view(last, now)
+	return _idle_view(now)
 
 
-func _breathing(now: float) -> Pose:
-	var breath := Vector2(0, sin(now / 420.0) * 7.0)
-	return Pose.new(_idle.hands + breath * 1.6, rad_to_deg(_idle.angle), _idle.reach, breath, breath * 0.4)
+func _idle_view(now: float) -> View:
+	var breath := sin(now / 420.0)
+	return View.new(PoseSheet.Frame.IDLE, _ground, 0.0, Vector2(1.0 - 0.004 * breath, 1.0 + 0.01 * breath))
 
 
-## t: 접점까지의 시간(ms). 음수면 아직 닿기 전이다.
-func _attack_pose(t: float) -> Pose:
-	var swing := _pattern.swing_ms
-	if t < -swing:
-		var raise_ms := (_pattern.windup_ms - swing) * 0.55
-		var w := clampf((t + _pattern.windup_ms) / raise_ms, 0.0, 1.0)
-		var lifted := _breathing(_contact_ms - _pattern.windup_ms).blend(_raised, 1.0 - pow(1.0 - w, 3.0))
-		var coil := clampf(1.0 + (t + swing) / (_pattern.windup_ms - swing - raise_ms), 0.0, 1.0)
-		return lifted.blend(_coiled, coil * coil)
-	if t < 0.0:
-		var p := (t + swing) / swing
-		var pose := _coiled.blend(_contact, pow(p, 2.2))
-		# 칼이 이쪽을 향해 넘어오는 동안 짧아 보이게 해 원근감을 준다.
-		pose.reach *= 1.0 - 0.45 * sin(PI * pow(p, 2.2))
-		return pose
-	if t < PASS_THROUGH_MS:
-		return _contact.blend(_through, t / PASS_THROUGH_MS)
-	var back := clampf((t - PASS_THROUGH_MS) / (_pattern.recovery_ms - PASS_THROUGH_MS), 0.0, 1.0)
-	return _through.blend(_breathing(_now), smoothstep(0.0, 1.0, back))
+func _windup_view(now: float) -> View:
+	var t := now - _begin_ms
+	var raise := _pattern.windup_ms - _pattern.swing_ms
+	var u := t / raise
+	if u < 0.13:
+		return View.new(PoseSheet.Frame.IDLE, _ground, 0.0, Vector2(1.0 + 0.2 * u, 1.0 - 0.3 * u))
+	if u < 0.55:
+		return View.new(PoseSheet.Frame.WINDUP, _ground, 0.0, _pop(t - raise * 0.13, -0.05))
+	return _hold_view(now, t - raise * 0.55)
 
 
-func _reaction_pose(now: float) -> Pose:
-	var elapsed := now - _react_ms
-	if elapsed < _hitstop_ms:
-		return _contact
-	# 멈춰 있던 시간은 여기서 따라잡는다. 회복이 끝나는 시각은 변하지 않는다.
-	var p := clampf((elapsed - _hitstop_ms) / (_pattern.recovery_ms - _hitstop_ms), 0.0, 1.0)
-	var peak := _contact.blend(_recoiled, _recoil)
-	if p < 0.28:
-		return _contact.blend(peak, 1.0 - pow(1.0 - p / 0.28, 3.0))
-	return peak.blend(_breathing(now), smoothstep(0.28, 1.0, p))
+## 힘을 모은 채 멈춘 모습. 오래 멈출수록 떨림이 커진다. 발은 바닥에 붙이고 몸만 떤다.
+func _hold_view(now: float, since_ms: float) -> View:
+	var strain := minf(since_ms / 500.0, 1.0)
+	var shiver := Vector2(0.0, 0.004 * cos(now * 0.13)) * strain
+	return View.new(PoseSheet.Frame.HOLD, _ground, 0.004 * sin(now * 0.11) * strain,
+			_pop(since_ms, -0.05) * (1.0 - 0.02 * strain) + shiver)
 
 
-func _blade_line(pose: Pose) -> Array[Vector2]:
-	var dir := Vector2.from_angle(pose.angle)
-	return [pose.hands + dir * 40.0, pose.hands + dir * BLADE_LENGTH * pose.reach]
+## p: 0에서 휘두르기 시작해 1에서 접점에 닿는다.
+func _swing_view(index: int, p: float) -> View:
+	var hit := _hits[index]
+	var strike := _contact_view(0.0, LUNGE)
+	if hit.feint or p < STRIKE_FROM:
+		# 진짜와 똑같이 덮쳐 오다가, 페인트는 여기서 멈춘다.
+		return _lunge_view(minf(p / STRIKE_FROM, 1.0), strike).mirrored(index % 2 == 1)
+	var q := pow((p - STRIKE_FROM) / (1.0 - STRIKE_FROM), 1.6)
+	var view := _contact_view(0.0, lerpf(1.0, LUNGE, q))
+	return view.lifted(LEAP * (1.0 - q)).mirrored(index % 2 == 1)
 
 
-func _build(pose: Pose) -> Array[Array]:
-	var chest := Vector2(0, -560) + pose.torso
-	var hip := Vector2(0, -330) + pose.torso * 0.9
-	var head := Vector2(0, -770) + pose.torso * 1.15 + pose.head
-	var shapes: Array[Array] = []
+func _lunge_view(w: float, strike: View) -> View:
+	return View.new(PoseSheet.Frame.HOLD, _ground.lerp(strike.foot, 0.45 * w * w), 0.0,
+			Vector2.ONE * lerpf(0.98, 1.06, w * w)).lifted(LEAP * w * w)
 
-	for side: float in [-1.0, 1.0]:
-		var top := hip + Vector2(62 * side, 0)
-		var foot := Vector2(135 * side, 40)
-		var knee := joint(top, foot, 200, 200, side)
-		shapes.append([limb(top, knee, 62, 46), BONE])
-		shapes.append([limb(knee, foot, 46, 34), BONE])
-		shapes.append([limb(knee + Vector2(0, 40), foot, 60, 70), STEEL])
 
-	shapes.append([PackedVector2Array([
-		hip + Vector2(-95, -30), hip + Vector2(95, -30), hip + Vector2(70, 190),
-		hip + Vector2(28, 130), hip + Vector2(-8, 215), hip + Vector2(-60, 150),
-	]), CLOTH])
-	shapes.append([limb(chest + Vector2(0, 40), hip, 74, 64), BONE_DARK])
-	shapes.append([PackedVector2Array([
-		chest + Vector2(-150, -110), chest + Vector2(150, -110), chest + Vector2(128, 40),
-		chest + Vector2(60, 130), chest + Vector2(-60, 130), chest + Vector2(-128, 40),
-	]), BONE_DARK])
-	for i in 4:
-		var y := -78.0 + i * 50.0
-		var half := 132.0 - i * 20.0
-		for side: float in [-1.0, 1.0]:
-			shapes.append([limb(chest + Vector2(12 * side, y + 12), chest + Vector2(half * side, y - 8), 24, 18), BONE])
-	shapes.append([limb(chest + Vector2(0, -90), chest + Vector2(0, 90), 26, 20), BONE])
+func _after_view(index: int, now: float) -> View:
+	var hit := _hits[index]
+	var elapsed := now - hit.resolved_ms()
+	var combo := index + 1 < _hits.size()
+	# 이 타격의 뒷동작이 끝나는 시각. 화면 정지 길이와 무관하다.
+	var until := hit.at_ms + _pattern.recovery_ms
+	if combo:
+		until = _hits[index + 1].at_ms - _pattern.swing_ms
+	var mirror := index % 2 == 1
 
-	shapes.append([limb(chest + Vector2(0, -110), head + Vector2(0, 60), 44, 40), BONE_DARK])
-	shapes.append([oval(head + Vector2(0, 8), Vector2(68, 82)), BONE])
-	shapes.append([PackedVector2Array([
-		head + Vector2(-40, 62), head + Vector2(40, 62), head + Vector2(30, 112), head + Vector2(-30, 112),
-	]), BONE])
-	shapes.append([oval(head + Vector2(-28, 14), Vector2(19, 22)), BONE_DARK])
-	shapes.append([oval(head + Vector2(28, 14), Vector2(19, 22)), BONE_DARK])
-	shapes.append([PackedVector2Array([
-		head + Vector2(-88, -4), head + Vector2(-74, -72), head + Vector2(0, -122), head + Vector2(74, -72),
-		head + Vector2(88, -4), head + Vector2(12, -14), head + Vector2(0, 40), head + Vector2(-12, -14),
-	]), STEEL])
+	if hit.feint:
+		var back := 1.0 - minf(elapsed / 130.0, 1.0)
+		return _lunge_view(back, _contact_view(0.0, LUNGE)) if back > 0.0 else _hold_view(now, elapsed)
+	if hit.parried_ms < INF:
+		if elapsed < hit.hitstop_ms:
+			return _contact_view(0.0, LUNGE).mirrored(mirror)
+		# 멈춰 있던 시간은 여기서 따라잡는다.
+		var since := elapsed - hit.hitstop_ms
+		var free := maxf(until - hit.resolved_ms() - hit.hitstop_ms, 1.0)
+		if since < free * (0.62 if combo else 0.7):
+			var kick := hit.recoil * (1.0 - exp(-since / 40.0)) * (1.0 - 0.6 * since / free)
+			return View.new(PoseSheet.Frame.RECOIL, _ground + Vector2(26, -26) * kick, 0.07 * kick,
+					_pop(since, 0.07) * (1.0 - 0.04 * kick)).mirrored(mirror)
+		return _hold_view(now, since - free * 0.62) if combo else _idle_view(now)
+	# 막지 못한 칼은 접점을 지나 기사에게 닿는다.
+	if elapsed < maxf(PASS_THROUGH_MS, (until - hit.at_ms) * 0.55):
+		var w := minf(elapsed / PASS_THROUGH_MS, 1.0)
+		var view := _contact_view(0.0, LUNGE + 0.07 * w)
+		view.foot += Vector2(0, 20.0 * w)
+		return view.mirrored(mirror)
+	return _hold_view(now, 0.0) if combo else _idle_view(now)
 
-	var dir := Vector2.from_angle(pose.angle)
-	var side_dir := dir.orthogonal()
-	var tip := pose.hands + dir * BLADE_LENGTH * pose.reach
-	var guard := pose.hands + dir * 40.0
-	var blade := PackedVector2Array([
-		guard + side_dir * 25, tip - dir * 70 + side_dir * 21, tip, tip - dir * 70 - side_dir * 21, guard - side_dir * 25,
-	])
-	shapes.append([limb(pose.hands - dir * 95, guard, 24, 24), CLOTH])
-	shapes.append([blade, BLADE])
-	shapes.append([limb(guard - side_dir * 82, guard + side_dir * 82, 26, 26), STEEL])
 
-	for side: float in [-1.0, 1.0]:
-		var shoulder := chest + Vector2(172 * side, -82)
-		var hand := pose.hands - dir * (70.0 if side < 0.0 else 8.0)
-		var elbow := joint(shoulder, hand, 262, 262, 1.0 if side < 0.0 else -1.0)
-		shapes.append([limb(shoulder, elbow, 48, 38), BONE])
-		shapes.append([limb(elbow, hand, 42, 34), BONE])
-		shapes.append([oval(hand, Vector2(32, 32)), BONE])
-		shapes.append([oval(shoulder + Vector2(14 * side, -6), Vector2(82, 58), 0.35 * side), STEEL])
-	return shapes
+func _kneel_view(since_ms: float) -> View:
+	var fall := minf(since_ms / KNEEL_MS, 1.0)
+	return View.new(PoseSheet.Frame.KNEEL, _ground, 0.0,
+			_pop(since_ms - KNEEL_MS * 0.9, 0.05) if fall >= 0.9 else Vector2.ONE).lifted(50.0 * (1.0 - fall * fall))
 
 
 func _draw_overlay() -> void:
-	if _dying:
+	if _dying or _view == null:
 		return
-	var head := Vector2(0, -770) + _pose.torso * 1.15 + _pose.head
-	for x: float in [-28.0, 28.0]:
-		_overlay.draw_circle(head + Vector2(x, 16), 15.0, Color(EYE, 0.25))
-		_overlay.draw_circle(head + Vector2(x, 16), 7.0, EYE)
+	for eye in sheet.eyes[_view.frame]:
+		var at := _place(_view, eye)
+		_overlay.draw_circle(at, 15.0, Color(_data.eye_color, 0.16))
+		_overlay.draw_circle(at, 5.0, Color(_data.eye_color, 0.75))
 	_draw_trail()
-	_draw_glint()
+	_draw_glints()
 
 
 ## 칼날이 지나온 자리. 일찍 막아 무기가 순간 이동해도 궤적이 이어져 보인다.
 func _draw_trail() -> void:
-	if _pattern == null or _now >= _kneel_ms:
+	if _now >= _kneel_ms:
 		return
-	var path: Array[Pose] = []
-	var strength := 0.0
-	if _react_ms > -INF:
-		strength = 1.0 - (_now - _react_ms) / 110.0
-		for i in 9:
-			path.append(_react_from.blend(_contact, i / 8.0))
-	else:
-		var t := _now - _contact_ms
-		if t > -_pattern.swing_ms and t < PASS_THROUGH_MS:
-			strength = 0.7
-			for i in 9:
-				path.append(_attack_pose(maxf(t - 52.0 + i * 6.5, -_pattern.swing_ms)))
-	if strength <= 0.0:
-		return
-	for i in path.size() - 1:
-		var a := _blade_line(path[i])
-		var b := _blade_line(path[i + 1])
-		if a[1].distance_to(b[1]) < 2.0:
+	for i in _hits.size():
+		var hit := _hits[i]
+		if hit.feint:
 			continue
-		var c0 := Color(0.6, 0.75, 1.0, strength * 0.5 * i / 8.0)
-		var c1 := Color(0.6, 0.75, 1.0, strength * 0.5 * (i + 1) / 8.0)
-		var clear0 := Color(c0, 0.0)
-		var clear1 := Color(c1, 0.0)
-		_overlay.draw_primitive(PackedVector2Array([a[0], a[1], b[1], b[0]]),
-				PackedColorArray([clear0, c0, c1, clear1]), PackedVector2Array())
+		var p := 1.0 - (hit.at_ms - _now) / _pattern.swing_ms
+		var since := _now - hit.resolved_ms()
+		if since >= 0.0:
+			p = 1.0
+		if p < STRIKE_FROM or since > TRAIL_MS:
+			continue
+		var strength := 0.6 * (1.0 - maxf(since, 0.0) / TRAIL_MS)
+		var from := View.new(PoseSheet.Frame.HOLD, _ground).mirrored(i % 2 == 1)
+		var to := _contact_view(0.0, LUNGE).mirrored(i % 2 == 1)
+		for blade in sheet.blade_count():
+			_draw_sweep(_blade(from, blade), _blade(to, blade), lerpf(0.7, 1.0, p), strength)
 
 
-func _draw_glint() -> void:
-	var t := (_now - _glint_ms) / GLINT_MS
-	if t < 0.0 or t >= 1.0 or _react_ms > -INF:
-		return
-	var line := _blade_line(_pose)
-	var center := line[0].lerp(line[1], 0.35 + 0.6 * t)
-	var size := sin(PI * minf(t * 1.6, 1.0) * 0.5) * (1.0 - t) * 340.0
-	for i in 2:
-		var along := Vector2.from_angle(_pose.angle + PI / 4 + PI / 2 * i) * size
-		var across := along.orthogonal() * 0.07
-		if across.length() > 0.5:
-			_overlay.draw_colored_polygon(
-					offset_all(PackedVector2Array([along, across, -along, -across]), center), Color.WHITE)
-	_overlay.draw_circle(center, size * 0.12, Color.WHITE)
-	_overlay.draw_line(line[0], line[1], Color(0.8, 0.9, 1.0, 0.75 * (1.0 - t)), 12.0)
+func _draw_sweep(from: Array[Vector2], to: Array[Vector2], head: float, strength: float) -> void:
+	const STEPS := 14
+	# 칼끝은 몸 바깥쪽으로 부풀며 돈다.
+	var bulge := (to[1] - from[1]).orthogonal() * 0.28
+	if bulge.dot((from[1] + to[1]) * 0.5 - Vector2(0, -420)) < 0.0:
+		bulge = -bulge
+	var before: Array[Vector2] = []
+	for i in STEPS + 1:
+		var u := i / float(STEPS)
+		var w := head * u
+		var tip := from[1].lerp(to[1], w) + bulge * 4.0 * w * (1.0 - w)
+		var root := from[0].lerp(to[0], w).lerp(tip, 0.35)
+		if not before.is_empty() and tip.distance_to(before[1]) > 1.0:
+			var bright := Color(0.6, 0.75, 1.0, strength * u * u)
+			var clear := Color(bright, 0.0)
+			_overlay.draw_primitive(PackedVector2Array([before[0], before[1], tip, root]),
+					PackedColorArray([clear, bright, bright, clear]), PackedVector2Array())
+		before = [root, tip]
+
+
+func _draw_glints() -> void:
+	for entry in _glints:
+		var t := (_now - entry.x) / GLINT_MS
+		if t < 0.0 or t >= 1.0 or _is_struck():
+			continue
+		var line := _blade(_view, int(entry.y))
+		var center := line[0].lerp(line[1], 0.35 + 0.6 * t)
+		var size := sin(PI * minf(t * 1.6, 1.0) * 0.5) * (1.0 - t) * 340.0
+		var angle := (line[1] - line[0]).angle()
+		for i in 2:
+			var along := Vector2.from_angle(angle + PI / 4 + PI / 2 * i) * size
+			var across := along.orthogonal() * 0.07
+			if across.length() > 0.5:
+				_overlay.draw_colored_polygon(Transform2D(0.0, center)
+						* PackedVector2Array([along, across, -along, -across]), Color.WHITE)
+		_overlay.draw_circle(center, size * 0.12, Color.WHITE)
+		_overlay.draw_line(line[0], line[1], Color(0.8, 0.9, 1.0, 0.75 * (1.0 - t)), 12.0)
+
+
+func _is_struck() -> bool:
+	return _hits.any(func(hit: Hit) -> bool: return hit.parried_ms <= _now)

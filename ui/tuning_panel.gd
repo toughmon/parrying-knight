@@ -3,6 +3,7 @@ extends CanvasLayer
 ## 기기에서 바로 수치를 바꾸는 패널. 리소스의 @export_range와 LABELS를 읽어 스스로 만든다.
 
 signal closed
+signal enemy_chosen(index: int)
 
 const SAVE_PATH := "user://tuning.cfg"
 
@@ -21,14 +22,14 @@ var _rows: Array[Callable] = []
 var _grabber := _make_grabber()
 
 
-func setup(sections: Dictionary, tuning: CombatTuning, stats: BattleStats) -> void:
+func setup(sections: Dictionary, tuning: CombatTuning, stats: BattleStats, enemies: Array[EnemyData]) -> void:
 	_sections = sections
 	_tuning = tuning
 	_stats = stats
 	for title: String in sections:
 		_defaults[title] = _read(sections[title])
 	_load()
-	_build()
+	_build(enemies)
 	visible = false
 
 
@@ -41,6 +42,12 @@ func close() -> void:
 	save()
 	visible = false
 	closed.emit()
+
+
+## 고른 적과 바로 싸운다. 뒤쪽 적의 수치를 만질 때 쓴다.
+func _choose(index: int) -> void:
+	close()
+	enemy_chosen.emit(index)
 
 
 func save(path := SAVE_PATH) -> void:
@@ -127,7 +134,7 @@ static func _read(resource: Resource) -> Dictionary:
 	return values
 
 
-func _build() -> void:
+func _build(enemies: Array[EnemyData]) -> void:
 	var back := ColorRect.new()
 	back.color = Color(0.03, 0.04, 0.08, 0.96)
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -143,6 +150,11 @@ func _build() -> void:
 	_offset_label.add_theme_font_size_override("font_size", 38)
 	column.add_child(_offset_label)
 	column.add_child(_button("평균 오차로 입력 지연 보정", _apply_offset))
+	var choices := HBoxContainer.new()
+	choices.add_theme_constant_override("separation", 20)
+	column.add_child(choices)
+	for i in enemies.size():
+		choices.add_child(_button(enemies[i].display_name, _choose.bind(i)))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

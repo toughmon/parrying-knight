@@ -8,7 +8,6 @@ const LABELS := {
 	&"good_late_ms": "Good 늦은 쪽 (ms)",
 	&"whiff_lock_ms": "헛침 경직 (ms)",
 	&"input_offset_ms": "입력 지연 보정 (ms)",
-	&"posture_max": "적 균형",
 	&"rest_min_ms": "공격 사이 최소 (ms)",
 	&"rest_max_ms": "공격 사이 최대 (ms)",
 }
@@ -19,6 +18,5 @@ const LABELS := {
 @export_range(0, 800, 10) var whiff_lock_ms := 350.0
 ## 기기 지연으로 탭이 늦게 기록되는 만큼 빼 준다.
 @export_range(-80, 80, 1) var input_offset_ms := 0.0
-@export_range(3, 60, 3) var posture_max := 24.0
 @export_range(0, 1500, 50) var rest_min_ms := 200.0
 @export_range(0, 2500, 50) var rest_max_ms := 700.0

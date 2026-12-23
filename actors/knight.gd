@@ -1,43 +1,39 @@
 class_name Knight
 extends Figure
-## 부러진 검을 든 기사의 뒷모습. 원점은 접점이다.
+## 부러진 검을 든 기사의 뒷모습.
 
-const ARMOR := Color(0.36, 0.4, 0.5)
-const ARMOR_DARK := Color(0.22, 0.25, 0.33)
-const CAPE := Color(0.2, 0.27, 0.42)
-const BLADE := Color(0.78, 0.82, 0.9)
+const SHEET := preload("res://data/knight_sheet.tres")
 const EMBER := Color(1.0, 0.6, 0.24)
 
-const BLADE_LENGTH := 285.0
-const RETURN_MS := 260.0
+const GROUND := Vector2(-70, 1175)
+const FOLLOW_MS := 130.0
+const COUNTER_DELAY_MS := 60.0
+const COUNTER_MS := 230.0
 const HURT_MS := 380.0
+const LEAP := Vector2(-40, 960)
 
-enum Action { IDLE, PARRY, WHIFF, HURT, EXECUTE }
-
-## 손 위치, 칼 각도(도), 몸 이동
-const IDLE_POSE := [Vector2(235, 430), -78.0, Vector2.ZERO]
-const PARRY_POSE := [Vector2(128, 158), -129.0, Vector2(12, -26)]
-const FOLLOW_POSE := [Vector2(60, 60), -150.0, Vector2(20, -46)]
-const WHIFF_POSE := [Vector2(-60, 150), -172.0, Vector2(-26, -14)]
-const DROOP_POSE := [Vector2(255, 560), 32.0, Vector2(-30, 42)]
-const HURT_POSE := [Vector2(300, 520), -30.0, Vector2(-34, 90)]
-const EXECUTE_POSE := [Vector2(170, -120), -48.0, Vector2(24, -170)]
+enum Action { IDLE, PARRY, WHIFF, HURT, EXECUTE, FALL }
 
 var _action := Action.IDLE
 var _since_ms := 0.0
 var _hitstop_ms := 0.0
 var _lock_ms := 0.0
-var _hands := Vector2.ZERO
-var _angle := 0.0
+var _counter := false
+
+
+func _ready() -> void:
+	super()
+	set_sheet(SHEET)
 
 
 func reset() -> void:
 	_action = Action.IDLE
 
 
-func parry(now_ms: float, hitstop_ms: float) -> void:
+func parry(now_ms: float, hitstop_ms: float, counter: bool) -> void:
 	_start(Action.PARRY, now_ms)
 	_hitstop_ms = hitstop_ms
+	_counter = counter
 
 
 func whiff(now_ms: float, lock_ms: float) -> void:
@@ -53,100 +49,80 @@ func execute(now_ms: float) -> void:
 	_start(Action.EXECUTE, now_ms)
 
 
+## 하트를 모두 잃고 무릎을 꿇는다.
+func fall(now_ms: float) -> void:
+	_start(Action.FALL, now_ms)
+
+
 func _start(action: Action, now_ms: float) -> void:
 	_action = action
 	_since_ms = now_ms
 
 
 func tick(now_ms: float) -> void:
-	var pose := _pose_at(now_ms)
-	_hands = pose[0]
-	_angle = deg_to_rad(pose[1])
-	_redraw(_build(pose[2]))
+	_show(_view_at(now_ms))
 
 
-func _pose_at(now: float) -> Array:
+func _view_at(now: float) -> View:
 	var t := now - _since_ms
-	var idle := [IDLE_POSE[0] + Vector2(0, sin(now / 500.0) * 6.0), IDLE_POSE[1], Vector2(0, sin(now / 500.0) * 4.0)]
 	match _action:
 		Action.PARRY:
 			if t < _hitstop_ms:
-				return PARRY_POSE
+				return _contact_view()
 			t -= _hitstop_ms
-			if t < 60.0:
-				return _mix(PARRY_POSE, FOLLOW_POSE, sqrt(t / 60.0))
-			return _mix(FOLLOW_POSE, idle, smoothstep(0.0, 1.0, (t - 60.0) / RETURN_MS))
+			if _counter:
+				if t < COUNTER_DELAY_MS:
+					return _contact_view()
+				t -= COUNTER_DELAY_MS
+				if t < COUNTER_MS:
+					return View.new(PoseSheet.Frame.STRIKE, LEAP.lerp(GROUND, t / COUNTER_MS * 0.4), 0.06, _pop(t, -0.08))
+				t -= COUNTER_MS
+			elif t < FOLLOW_MS:
+				var push := 1.0 - t / FOLLOW_MS
+				return View.new(PoseSheet.Frame.RECOIL, Vector2(-95, 965.0 - 40.0 * push), 0.03 * push, _pop(t, -0.05))
+			else:
+				t -= FOLLOW_MS
+			return _settle(now, t, Vector2(-85, 1040))
 		Action.WHIFF:
 			# 휘두른 뒤 자세가 무너져 있는 동안이 곧 경직 시간이다.
-			if t < 50.0:
-				return _mix(PARRY_POSE, WHIFF_POSE, sqrt(t / 50.0))
-			if t < _lock_ms * 0.7:
-				return _mix(WHIFF_POSE, DROOP_POSE, smoothstep(50.0, _lock_ms * 0.45, t))
-			return _mix(DROOP_POSE, idle, smoothstep(_lock_ms * 0.7, _lock_ms, t))
+			if t < _lock_ms * 0.8:
+				var slump := smoothstep(0.0, _lock_ms * 0.6, t)
+				return View.new(PoseSheet.Frame.STRIKE, Vector2(-40, 1075.0 + 70.0 * slump), 0.10 - 0.04 * slump, _pop(t, -0.07))
+			return _settle(now, t - _lock_ms * 0.8, Vector2(-60, 1160))
 		Action.HURT:
-			if t < 60.0:
-				return _mix(idle, HURT_POSE, sqrt(t / 60.0))
-			return _mix(HURT_POSE, idle, smoothstep(60.0, HURT_MS, t))
+			if t < HURT_MS * 0.7:
+				var blow := exp(-t / 90.0)
+				return View.new(PoseSheet.Frame.HOLD, GROUND + Vector2(-46.0 * blow, 80.0 * blow - 120.0), -0.14 * blow, _pop(t, 0.08))
+			return _settle(now, t - HURT_MS * 0.7, GROUND + Vector2(0, 60))
 		Action.EXECUTE:
-			if t < 900.0:
-				return EXECUTE_POSE
-			return _mix(EXECUTE_POSE, idle, smoothstep(900.0, 1500.0, t))
-	return idle
+			if t < FeedbackPlayer.EXECUTE_BOOM_MS:
+				return View.new(PoseSheet.Frame.RECOIL, LEAP + Vector2(0, -90), 0.05)
+			if t < 1000.0:
+				return View.new(PoseSheet.Frame.STRIKE, LEAP, 0.04, _pop(t - FeedbackPlayer.EXECUTE_BOOM_MS, -0.08))
+			return _settle(now, t - 1000.0, LEAP + Vector2(0, 60))
+		Action.FALL:
+			var drop := minf(t / 300.0, 1.0)
+			return View.new(PoseSheet.Frame.KNEEL, Vector2(-90, 1030.0 + 90.0 * drop * drop), 0.0, _pop(t - 280.0, 0.05) if drop >= 0.95 else Vector2.ONE)
+	return _idle(now)
 
 
-static func _mix(a: Array, b: Array, w: float) -> Array:
-	w = clampf(w, 0.0, 1.0)
-	return [a[0].lerp(b[0], w), lerpf(a[1], b[1], w), a[2].lerp(b[2], w)]
+## 대기 자세로 돌아오며 제자리에 선다.
+func _settle(now: float, t: float, from: Vector2) -> View:
+	var view := _idle(now)
+	view.foot = from.lerp(view.foot, 1.0 - exp(-t / 70.0))
+	view.stretch *= _pop(t, 0.04)
+	return view
 
 
-func _build(body: Vector2) -> Array[Array]:
-	var neck := Vector2(-25, 330) + body
-	var helm := Vector2(-20, 236) + body * 1.2
-	var shapes: Array[Array] = []
-
-	shapes.append([PackedVector2Array([
-		neck + Vector2(-128, 10), neck + Vector2(128, 10), neck + Vector2(112, 230),
-		neck + Vector2(190, 1100), neck + Vector2(-190, 1100), neck + Vector2(-112, 230),
-	]), ARMOR_DARK])
-
-	var left := neck + Vector2(-150, 44)
-	shapes.append([limb(left, left + Vector2(-62, 150), 74, 58), ARMOR])
-	shapes.append([limb(left + Vector2(-62, 150), left + Vector2(-30, 290), 58, 46), ARMOR])
-
-	shapes.append([PackedVector2Array([
-		neck + Vector2(-120, -8), neck + Vector2(120, -8), neck + Vector2(150, 170), neck + Vector2(104, 268),
-		neck + Vector2(70, 214), neck + Vector2(22, 300), neck + Vector2(-34, 226), neck + Vector2(-88, 286),
-		neck + Vector2(-146, 180),
-	]), CAPE])
-
-	var dir := Vector2.from_angle(_angle)
-	var side := dir.orthogonal()
-	var guard := _hands + dir * 26.0
-	var tip := _hands + dir * BLADE_LENGTH
-	shapes.append([limb(_hands - dir * 58, guard, 20, 20), ARMOR_DARK])
-	# 끝이 비스듬히 부러진 칼날
-	shapes.append([PackedVector2Array([
-		guard + side * 23, tip - dir * 12 + side * 23, tip - dir * 38 + side * 7,
-		tip, tip - dir * 58 - side * 23, guard - side * 23,
-	]), BLADE])
-	shapes.append([limb(guard - side * 62, guard + side * 62, 22, 22), ARMOR])
-
-	var right := neck + Vector2(150, 44)
-	var elbow := joint(right, _hands, 175, 175, -1.0)
-	shapes.append([limb(right, elbow, 74, 58), ARMOR])
-	shapes.append([limb(elbow, _hands, 58, 46), ARMOR])
-	shapes.append([oval(_hands, Vector2(33, 33)), ARMOR_DARK])
-	for shoulder: Vector2 in [left, right]:
-		shapes.append([oval(shoulder + Vector2(0, -8), Vector2(74, 58)), ARMOR])
-
-	shapes.append([oval(helm, Vector2(80, 92)), ARMOR])
-	shapes.append([limb(helm + Vector2(0, -88), helm + Vector2(0, 60), 14, 20), ARMOR_DARK])
-	shapes.append([limb(helm + Vector2(-74, 62), helm + Vector2(74, 62), 28, 28), ARMOR_DARK])
-	return shapes
+func _idle(now: float) -> View:
+	var breath := sin(now / 500.0)
+	return View.new(PoseSheet.Frame.IDLE, GROUND, 0.0, Vector2(1.0, 1.0 + 0.006 * breath))
 
 
+## 부러진 칼끝에 남은 불씨.
 func _draw_overlay() -> void:
-	var dir := Vector2.from_angle(_angle)
-	var tip := _hands + dir * (BLADE_LENGTH - 28.0)
+	if _view == null:
+		return
+	var tip := _blade(_view, 0)[1]
 	_overlay.draw_circle(tip, 26.0, Color(EMBER, 0.14))
 	_overlay.draw_circle(tip, 9.0, Color(EMBER, 0.75))

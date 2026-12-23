@@ -1,0 +1,154 @@
+"""assets/prototype의 원본 이미지에서 배경을 지워 assets/sprites에 저장한다.
+
+실행: python tools/cut_sprites.py   (Pillow, numpy, scipy 필요)
+
+자세 시트는 원본과 같은 크기와 배치를 유지한다. 그래서 data/*_sheet.tres에 적는 좌표를
+원본 이미지에서 바로 읽을 수 있다. 끝나면 자세별 영역(Rect2)을 출력한다.
+그림자는 거꾸로 data/*_sheet.tres의 영역과 발 위치를 읽어 만든다. 배경은 build_gate.py가 만든다.
+"""
+import re
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "assets" / "prototype"
+TARGET = ROOT / "assets" / "sprites"
+
+
+def load(name: str) -> np.ndarray:
+    return np.asarray(Image.open(SOURCE / name).convert("RGB")).astype(np.float32)
+
+
+def key_out(image: np.ndarray, near: float, far: float, min_hole: int, min_flat: float) -> np.ndarray:
+    """배경색과의 거리로 투명도를 정한다. 몸 안쪽의 비슷한 색은 작은 조각이면 남긴다."""
+    border = np.concatenate([image[:6].reshape(-1, 3), image[-6:].reshape(-1, 3)])
+    background = np.median(border, axis=0)
+    distance = np.abs(image - background).max(axis=2)
+    labels, count = ndimage.label(distance < far)
+    sizes = ndimage.sum_labels(np.ones_like(labels), labels, np.arange(count + 1))
+    # 진짜 배경은 넓고, 대부분이 배경색과 거의 같다.
+    flat = ndimage.mean(distance < near, labels, np.arange(count + 1))
+    is_background = (sizes >= min_hole) & (flat > min_flat)
+    is_background[0] = False
+    outside = is_background[labels]
+    alpha = np.where(outside, np.clip((distance - near) / (far - near), 0.0, 1.0), 1.0)
+    # 경계에 섞인 배경색을 빼서 밝은 테두리가 남지 않게 한다.
+    a = np.maximum(alpha, 0.05)[..., None]
+    color = np.clip((image - background * (1.0 - a)) / a, 0, 255)
+    return np.dstack([color, alpha * 255.0])
+
+
+def drop_specks(rgba: np.ndarray, keep: int, reach: int) -> tuple[np.ndarray, list[tuple[int, int, int, int]]]:
+    """큰 덩어리와 그 가까이에 떨어진 조각만 남기고, 덩어리별 영역을 돌려준다."""
+    solid = rgba[..., 3] > 24
+    labels, count = ndimage.label(ndimage.binary_dilation(solid, iterations=reach))
+    sizes = ndimage.sum_labels(solid, labels, np.arange(count + 1))
+    big = [i for i in range(1, count + 1) if sizes[i] >= keep]
+    rgba[..., 3] *= np.isin(labels, big)
+    boxes = []
+    for i in big:
+        ys, xs = np.nonzero((labels == i) & solid)
+        boxes.append((int(xs.min()) - 3, int(ys.min()) - 3, int(np.ptp(xs)) + 7, int(np.ptp(ys)) + 7))
+    return rgba, boxes
+
+
+def save(rgba: np.ndarray, name: str) -> None:
+    rgba[rgba[..., 3] <= 0] = 0
+    Image.fromarray(rgba.round().astype(np.uint8), "RGBA").save(TARGET / name, optimize=True)
+
+
+def cut_pose_sheet(name: str, min_hole: int, min_flat: float) -> None:
+    rgba = key_out(load(f"{name}-pose-sheet.png"), near=14, far=44, min_hole=min_hole, min_flat=min_flat)
+    rgba, boxes = drop_specks(rgba, keep=20000, reach=2)
+    save(rgba, f"{name}.png")
+    # 위 줄 왼쪽부터: 대기, 준비, 정지, 베기, 튕김, 무릎
+    boxes.sort(key=lambda b: (b[1] + b[3] / 2 > rgba.shape[0] / 2, b[0] + b[2] / 2))
+    print(name)
+    for box in boxes:
+        print("  Rect2(%d, %d, %d, %d)" % box)
+
+
+def cut_ui() -> None:
+    """남색 바탕의 UI 부품. 틀과 바탕의 색이 비슷하므로 바깥 윤곽을 찾아 속을 채운다."""
+    image = load("ui-parts.png")
+    rgba = key_out(image, near=7, far=20, min_hole=400, min_flat=0.4)
+    for name, (x, y, w, h) in {
+            "gauge": (66, 266, 726, 144), "ring": (480, 448, 324, 324), "heart": (296, 888, 180, 180)}.items():
+        solid = np.pad(rgba[y:y + h, x:x + w, 3] > 60, 8)
+        shape = ndimage.binary_closing(solid, iterations=6)
+        shape = ndimage.binary_opening(ndimage.binary_fill_holes(shape), iterations=2)[8:-8, 8:-8]
+        alpha = ndimage.gaussian_filter(shape.astype(np.float32), 0.8)
+        part = np.dstack([image[y:y + h, x:x + w], alpha * 255.0])
+        if name == "ring":
+            yy, xx = np.mgrid[:h, :w]
+            part[..., 3] *= np.clip(np.hypot(xx - 161.0, yy - 161.0) - 112.0, 0.0, 1.0)
+        if name == "heart":
+            part[..., :3] = teal_to_red(part[..., :3])
+        save(part, f"ui_{name}.png")
+
+
+def teal_to_red(color: np.ndarray) -> np.ndarray:
+    """하트로 쓸 보석을 피격 색인 붉은색으로 바꾼다. 청록은 환영 공격의 색이다."""
+    r, g, b = color[..., 0], color[..., 1], color[..., 2]
+    teal = np.clip((np.minimum(g, b) - r - 15.0) / 40.0, 0.0, 1.0)[..., None]
+    red = np.dstack([np.minimum(g * 1.45, 255.0), g * 0.24, g * 0.26])
+    return color * (1.0 - teal) + red * teal
+
+
+def bake_shadow(name: str) -> None:
+    """자세마다 바닥에 드리울 그림자를 만든다. 칸의 배치는 PoseSheet의 SHADOW_* 상수와 같아야 한다.
+
+    빨강은 몸 전체의 그림자(발에서 멀수록 흐리다), 초록은 발바닥이 바닥에 닿은 곳의 짙은 그늘이다.
+    """
+    sheet = (ROOT / "data" / f"{name}_sheet.tres").read_text(encoding="utf-8")
+    regions = [[float(n) for n in r.split(",")] for r in re.findall(r"Rect2\(([^)]*)\)", sheet)]
+    feet = np.array([float(n) for n in re.search(r"feet = PackedVector2Array\(([^)]*)\)", sheet)[1].split(",")]).reshape(-1, 2)
+    alpha = np.asarray(Image.open(TARGET / f"{name}.png"))[..., 3].astype(np.float32) / 255.0
+    cell_w, cell_h, foot_x, foot_y = 880, 800, 440, 700
+    atlas = np.zeros((cell_h * 2 // 4, cell_w * 3 // 4, 3), np.float32)
+    for i, ((x, y, w, h), (fx, fy)) in enumerate(zip(regions, feet)):
+        cell = np.zeros((cell_h, cell_w), np.float32)
+        left, top = int(x - fx + foot_x), int(y - fy + foot_y)
+        part = alpha[int(y):int(y + h), int(x):int(x + w)][:cell_h - top]
+        cell[top:top + part.shape[0], left:left + part.shape[1]] = part
+        small = cell.reshape(cell_h // 4, 4, cell_w // 4, 4).mean(axis=(1, 3))
+        above = np.clip((foot_y / 4 - np.arange(cell_h // 4)) / (foot_y / 4), 0.0, 1.0)[:, None]
+        sharp, middle, soft = (ndimage.gaussian_filter(small, sigma) for sigma in (1.0, 3.5, 8.0))
+        cast = np.where(above < 0.4, sharp + (middle - sharp) * above / 0.4, middle + (soft - middle) * (above - 0.4) / 0.6)
+        # 발보다 아래로 내려온 칼끝은 뒤집으면 발 위에 그려지므로 뺀다.
+        cast *= np.arange(cell_h // 4)[:, None] <= foot_y / 4 + 6
+
+        contact = np.zeros_like(small)
+        rows, columns = np.mgrid[:cell_h // 4, :cell_w // 4]
+        solid = cell > 0.5
+        lowest = np.where(solid.any(axis=0), cell_h - 1 - np.argmax(solid[::-1], axis=0), 0)
+        soles, count = ndimage.label(np.abs(lowest - foot_y) < 42)
+        for sole in range(1, count + 1):
+            xs = np.nonzero(soles == sole)[0]
+            if len(xs) < 10:
+                continue
+            wide = len(xs) * 0.42 + 14.0
+            at_x, at_y = xs.mean() / 4, np.percentile(lowest[xs], 70) / 4
+            contact = np.maximum(contact, np.exp(-(((columns - at_x) * 4 / wide) ** 2 + ((rows - at_y) * 4 / 17.0) ** 2)))
+        oy, ox = i // 3 * cell_h // 4, i % 3 * cell_w // 4
+        atlas[oy:oy + cell_h // 4, ox:ox + cell_w // 4, 0] = cast
+        atlas[oy:oy + cell_h // 4, ox:ox + cell_w // 4, 1] = contact
+    Image.fromarray((np.clip(atlas, 0, 1) * 255).round().astype(np.uint8)).save(TARGET / f"{name}_shadow.png", optimize=True)
+
+
+def main() -> None:
+    TARGET.mkdir(parents=True, exist_ok=True)
+    # 해골에는 배경과 비슷한 회색이 없어 뼈 사이의 아주 좁은 틈까지 지워도 안전하다.
+    cut_pose_sheet("knight", min_hole=40, min_flat=0.5)
+    cut_pose_sheet("skeleton", min_hole=4, min_flat=0.0)
+    cut_pose_sheet("goblin", min_hole=14, min_flat=0.25)
+    cut_ui()
+    for name in ["skeleton", "goblin"]:
+        bake_shadow(name)
+
+
+if __name__ == "__main__":
+    main()

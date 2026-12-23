@@ -6,6 +6,9 @@ const FLARE_HOLD := 0.05
 const FLARE_FADE := 0.16
 const RING_TIME := 0.32
 const SLASH_TIME := 0.5
+## 기사가 베는 방향. 처형당한 적도 이 선을 따라 갈라진다.
+const SLASH_FROM := Vector2(-430, -695)
+const SLASH_TO := Vector2(430, 255)
 
 var glow_texture: Texture2D
 
@@ -89,10 +92,8 @@ func _draw_slash() -> void:
 	var t := _slash_age / SLASH_TIME
 	if t >= 1.0:
 		return
-	var from := Vector2(-430, 190)
-	var to := Vector2(430, -760)
-	var middle := from.lerp(to, 0.5)
-	var side := (to - from).orthogonal().normalized() * 26.0 * pow(1.0 - t, 2.0)
+	var middle := SLASH_FROM.lerp(SLASH_TO, 0.5)
+	var side := (SLASH_TO - SLASH_FROM).orthogonal().normalized() * 26.0 * pow(1.0 - t, 2.0)
 	if side.length() > 0.5:
-		draw_colored_polygon(PackedVector2Array([from, middle + side, to, middle - side]),
+		draw_colored_polygon(PackedVector2Array([SLASH_FROM, middle + side, SLASH_TO, middle - side]),
 				Color(1.0, 0.95, 0.84, 1.0 - t))

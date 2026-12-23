@@ -11,6 +11,7 @@ var _checks := 0
 
 func _initialize() -> void:
 	TuningPanel.persist = false
+	RecordBook.persist = false
 	seed(1234)
 	_run.call_deferred()
 
@@ -24,7 +25,17 @@ func _run() -> void:
 	_test_reacts_on_tap()
 	_test_hitstop_keeps_schedule()
 	_test_full_round()
-	_report_bots()
+	_test_feet_on_ground()
+	_test_cleave()
+	_test_combo()
+	_test_glints()
+	_test_delay_keeps_windup()
+	_test_feint()
+	_test_counter()
+	_test_defeat_and_retry()
+	_test_records()
+	_test_masher_bot()
+	_test_average_bot()
 	print("%d개 확인, 실패 %d개" % [_checks, _failures])
 	quit(1 if _failures else 0)
 
@@ -81,35 +92,57 @@ func _test_offset_correction() -> void:
 	_check(judge.tap(1090.0) == R.PERFECT, "40ms 보정 시 +90ms 탭은 Perfect여야 한다")
 
 
-func _new_battle() -> Battle:
+func _new_battle(enemy_index := 0) -> Battle:
 	var battle: Battle = load("res://combat/battle.tscn").instantiate()
 	battle.clock.manual = true
+	battle.enemy_index = enemy_index
 	root.add_child(battle)
 	battle.set_process(false)
 	return battle
 
 
-## 다음 접점 기준 offset에 맞춰 진행한 뒤 탭한다.
-func _advance_and_tap(battle: Battle, offset: float) -> void:
-	while not battle._attacking:
-		battle._process(FRAME)
-	var target := battle._runner.contact_ms + offset
+## 이 공격만 쓰는 전투.
+func _battle_with(pattern_path: String, enemy_index: int) -> Battle:
+	var battle := _new_battle(enemy_index)
+	battle.duel.enemy = battle.duel.enemy.duplicate()
+	battle.duel.enemy.patterns = [load(pattern_path)] as Array[AttackPattern]
+	return battle
+
+
+func _advance_to(battle: Battle, target: float) -> void:
 	while battle.clock.now_ms() + FRAME * 1000.0 < target:
 		battle._process(FRAME)
 	battle.clock.advance(target - battle.clock.now_ms())
+
+
+func _wait_attack(battle: Battle) -> void:
+	while not battle.duel.attacking:
+		battle._process(FRAME)
+
+
+## 다음 접점 기준 offset에 맞춰 진행한 뒤 탭한다.
+func _advance_and_tap(battle: Battle, offset: float) -> void:
+	_wait_attack(battle)
+	_advance_to(battle, battle.duel.runner.contacts[battle.duel._open_hits[0]] + offset)
 	battle.tap()
 
 
 func _test_reacts_on_tap() -> void:
-	var battle := _new_battle()
-	_advance_and_tap(battle, -120.0)
-	_check(battle.stats.goods == 1, "-120ms는 Good이어야 한다")
-	battle._process(0.0)
-	var enemy := battle._enemy
-	_check(enemy._pose == enemy._contact, "일찍 눌러도 같은 프레임에 무기가 접점에 있어야 한다")
-	_check(battle._feedback._sparks._sparks.size() == battle.good.spark_count, "같은 프레임에 불꽃이 나와야 한다")
-	_check(battle._feedback._light.energy > 0.0, "같은 프레임에 빛이 켜져야 한다")
-	battle.free()
+	# 모든 적의 모든 타격에서, 일찍 눌러도 칼날이 정확히 접점에 와야 한다.
+	for index in 3:
+		for pattern in _enemies()[index].patterns:
+			var battle := _battle_with(pattern.resource_path, index)
+			for i in pattern.kinds.count(AttackPattern.Kind.STRIKE):
+				_advance_and_tap(battle, -120.0)
+				battle._process(0.0)
+				var enemy := battle._enemy
+				_check(enemy._view.frame == PoseSheet.Frame.STRIKE, "%s: 탭한 프레임에 베기 자세여야 한다" % pattern.resource_path)
+				_check(enemy._place(enemy._view, enemy.sheet.contact).length() < 0.5, "%s: 탭한 프레임에 칼날이 접점에 있어야 한다" % pattern.resource_path)
+				_check(battle._knight._place(battle._knight._view, battle._knight.sheet.contact).length() < 0.5, "기사의 칼도 접점에 있어야 한다")
+				_check(battle._feedback._sparks._sparks.size() >= battle.good.spark_count, "같은 프레임에 불꽃이 나와야 한다")
+				_check(battle._feedback._light.energy > 0.0, "같은 프레임에 빛이 켜져야 한다")
+			_check(battle.stats.goods == pattern.kinds.count(AttackPattern.Kind.STRIKE), "-120ms는 Good이어야 한다")
+			battle.free()
 
 
 func _test_hitstop_keeps_schedule() -> void:
@@ -120,7 +153,7 @@ func _test_hitstop_keeps_schedule() -> void:
 		var original := battle.perfect.hitstop_ms
 		battle.perfect.hitstop_ms = hitstop
 		_advance_and_tap(battle, 0.0)
-		next.append(battle._next_attack_ms - battle._runner.contact_ms)
+		next.append(battle.duel.next_attack_ms - battle.duel.runner.last_contact_ms())
 		battle.perfect.hitstop_ms = original
 		battle.free()
 	_check(is_equal_approx(next[0], next[1]), "화면 정지 길이가 다음 공격 시각을 바꾸면 안 된다: %s" % [next])
@@ -128,49 +161,267 @@ func _test_hitstop_keeps_schedule() -> void:
 
 func _test_full_round() -> void:
 	var battle := _new_battle()
-	var needed := ceili(battle.tuning.posture_max / Battle.PERFECT_DAMAGE)
-	for i in needed:
-		_advance_and_tap(battle, randf_range(-49.0, 49.0))
-	_check(battle.stats.perfects == needed and battle.stats.best_resonance == needed, "연속 Perfect와 공명이 같아야 한다")
-	_check(battle.phase == Battle.Phase.BROKEN, "균형이 0이면 무너져야 한다")
-	battle.tap()
-	_check(battle.phase == Battle.Phase.BROKEN, "무너진 직후의 연타로 처형이 나가면 안 된다")
-	for i in 40:
-		battle._process(FRAME)
-	battle.tap()
-	_check(battle.phase == Battle.Phase.EXECUTE, "탭하면 처형이 시작되어야 한다")
-	for i in 180:
-		battle._process(FRAME)
-	_check(battle.phase == Battle.Phase.CLEAR and battle._stage._lit > 0.9, "처형 뒤 봉화가 켜져 있어야 한다")
-	battle.tap()
-	_check(battle.phase == Battle.Phase.FIGHT and battle.stats.rounds == 2 and battle._stage._lit == 0.0, "탭하면 바로 다음 판이 시작되어야 한다")
+	for index in battle.enemies.size():
+		_check(battle.duel.enemy == battle.enemies[index], "%d번째 적이 순서대로 나와야 한다" % index)
+		while battle.phase == Battle.Phase.FIGHT:
+			_advance_and_tap(battle, randf_range(-49.0, 49.0))
+		_check(battle.stats.perfects == battle.stats.best_resonance and battle.stats.hits == 0, "연속 Perfect와 공명이 같아야 한다")
+		_check(battle.phase == Battle.Phase.BROKEN, "균형이 0이면 무너져야 한다")
+		battle.tap()
+		_check(battle.phase == Battle.Phase.BROKEN, "무너진 직후의 연타로 처형이 나가면 안 된다")
+		for i in 40:
+			battle._process(FRAME)
+		battle.tap()
+		_check(battle.phase == Battle.Phase.EXECUTE, "탭하면 처형이 시작되어야 한다")
+		for i in 180:
+			battle._process(FRAME)
+		_check(battle.phase == Battle.Phase.CLEAR and battle._stage._lit > 0.9, "처형 뒤 봉화가 켜져 있어야 한다")
+		battle.tap()
+		_check(battle.phase == Battle.Phase.FIGHT and battle._stage._lit == 0.0, "탭하면 바로 다음 판이 시작되어야 한다")
+	_check(battle.enemy_index == 0 and battle.stats.rounds == 4, "마지막 적 다음에는 처음으로 돌아가야 한다")
 	battle.free()
 
 
-## 난이도 감을 잡기 위한 참고 수치. 통과 여부는 따지지 않는다.
-func _report_bots() -> void:
-	var count := 4000
-	var blocked := 0
-	var judge := ParryJudge.new(CombatTuning.new())
-	judge.judged.connect(func(result: R, _o: float) -> void: _bot[result] = _bot.get(result, 0) + 1)
-	var contact := 0.0
-	var tap_at := 0.0
+## 막든 맞든, 공격하는 내내 발이 바닥 근처에 있어야 한다. 뛰어오른 높이는 그림자가 바닥에 남으므로 뺀다.
+func _test_feet_on_ground() -> void:
+	for index in 3:
+		var battle := _new_battle(index)
+		var ground := battle._enemy._ground.y
+		var low := INF
+		var high := -INF
+		var parry := true
+		while battle.phase == Battle.Phase.FIGHT:
+			battle._process(FRAME)
+			var open := battle.duel._open_hits
+			if not open.is_empty() and battle.clock.now_ms() >= battle.duel.runner.contacts[open[0]] and parry:
+				battle.tap()
+				parry = not parry
+			elif battle.duel.attacking and battle.clock.now_ms() - battle.duel.runner.begin_ms < 50.0:
+				parry = true
+			var view := battle._enemy._view
+			low = minf(low, view.foot.y + view.lift)
+			high = maxf(high, view.foot.y + view.lift)
+		var sheet := battle._enemy.sheet
+		var shadow := sheet.shadow.get_image()
+		for frame: PoseSheet.Frame in PoseSheet.Frame.values():
+			var under := 0.0
+			var cell := sheet.shadow_region(frame)
+			for x in int(cell.size.x):
+				for y in range(163, 188):
+					under = maxf(under, shadow.get_pixel(int(cell.position.x) + x, int(cell.position.y) + y).g)
+			_check(under > 0.8, "%s: 자세 %d의 발밑에 그늘이 없다" % [battle.duel.enemy.display_name, frame])
+		battle._enemy._show(Figure.View.new(PoseSheet.Frame.HOLD, Vector2(0, ground)).lifted(80.0))
+		_check(is_equal_approx(battle._enemy._shadow.position.y, ground), "뛰어올라도 그림자는 바닥에 남아야 한다")
+		_check(low > ground - 45.0 and high < ground + 60.0, "%s: 발이 바닥(%.0f)에서 떨어졌다: %.0f ~ %.0f" % [battle.duel.enemy.display_name, ground, low, high])
+		battle.free()
+
+
+func _test_cleave() -> void:
+	for index in 3:
+		var battle := _new_battle(index)
+		while battle.phase == Battle.Phase.FIGHT:
+			_advance_and_tap(battle, 0.0)
+		_advance_to(battle, battle.clock.now_ms() + 600.0)
+		battle.tap()
+		_advance_to(battle, battle.clock.now_ms() + FeedbackPlayer.EXECUTE_BOOM_MS + 50.0)
+		var cleave := battle._enemy._cleave
+		var area := 0.0
+		for half in cleave.halves:
+			var polygon: PackedVector2Array = (half.get_child(0) as Polygon2D).polygon
+			for i in range(1, polygon.size() - 1):
+				area += absf((polygon[i] - polygon[0]).cross(polygon[i + 1] - polygon[0])) / 2.0
+			_check(polygon.size() >= 3, "두 조각이 모두 있어야 한다")
+		var region := battle._enemy.sheet.regions[PoseSheet.Frame.KNEEL].size * battle._enemy.sheet.scale
+		_check(absf(area / (region.x * region.y) - 1.0) < 0.1, "두 조각을 합치면 원래 그림이어야 한다: %.2f" % (area / (region.x * region.y)))
+		_check(cleave.visible and not battle._enemy._pivot.visible, "베인 뒤에는 조각만 보여야 한다")
+		var before := cleave.modulate.a
+		_advance_to(battle, battle.clock.now_ms() + 900.0)
+		var slid := cleave.halves[0].transform * cleave._middle - cleave._middle
+		_check(slid.normalized().dot((ContactFx.SLASH_TO - ContactFx.SLASH_FROM).normalized()) > 0.9, "위쪽 조각은 칼을 휘두른 방향으로 미끄러져야 한다")
+		_check(cleave.modulate.a < before and cleave.modulate.a > 0.0, "서서히 사라져야 한다")
+		while battle.phase == Battle.Phase.EXECUTE:
+			battle._process(FRAME)
+		_check(cleave.modulate.a == 0.0, "결과가 나오기 전에 완전히 사라져야 한다")
+		battle.tap()
+		_advance_to(battle, battle.clock.now_ms() + 600.0)
+		battle.tap()
+		_check(battle._enemy._pivot.visible and not cleave.visible, "다음 적은 온전한 모습이어야 한다")
+		battle.free()
+
+
+func _test_combo() -> void:
+	var battle := _battle_with("res://data/goblin_double.tres", 1)
+	_advance_and_tap(battle, 0.0)
+	_check(battle.duel.attacking, "2연타의 첫 타를 막아도 공격이 이어져야 한다")
+	_advance_and_tap(battle, 0.0)
+	_check(battle.stats.perfects == 2 and not battle.duel.attacking, "두 타를 모두 막으면 공격이 끝나야 한다")
+
+	_wait_attack(battle)
+	_advance_to(battle, battle.duel.runner.contacts[0] + 90.0)
+	battle._process(FRAME)
+	_check(battle.stats.hits == 1 and battle.duel.attacking, "첫 타를 맞아도 둘째 타는 따로 막을 수 있어야 한다")
+	_advance_and_tap(battle, 0.0)
+	_check(battle.stats.perfects == 3 and battle.stats.hits == 1, "첫 타를 맞은 뒤 둘째 타를 막을 수 있어야 한다")
+	battle.free()
+
+
+## 공격 하나의 섬광 시각을 첫 접점 기준으로 모은다.
+func _glint_times(path: String) -> Array[float]:
+	var times: Array[float] = []
+	var runner := AttackRunner.new()
+	var now := [0.0]
+	runner.begin(load(path), 0.0)
+	var first := runner.contacts[runner.strike_indices()[0]]
+	runner.glinted.connect(func(_order: int) -> void: times.append(now[0] - first))
+	while now[0] < runner.last_contact_ms():
+		now[0] += 1.0
+		runner.update(now[0])
+	return times
+
+
+func _test_glints() -> void:
+	var expected := {
+		"res://data/skeleton_strike.tres": [-400.0], "res://data/wraith_delay.tres": [-400.0], "res://data/wraith_feint.tres": [-400.0],
+		"res://data/goblin_strike.tres": [-300.0], "res://data/goblin_double.tres": [-300.0, -190.0],
+	}
+	for path: String in expected:
+		var times := _glint_times(path)
+		_check(times == Array(expected[path], TYPE_FLOAT, "", null), "%s: 섬광 시각이 %s여야 하는데 %s" % [path, expected[path], times])
+
+
+func _test_delay_keeps_windup() -> void:
+	# 지연타는 멈추기 전까지 정타와 똑같이 보여야 한다. 그래야 참는 법을 배운다.
+	var delay: AttackPattern = load("res://data/wraith_delay.tres")
+	var strike: AttackPattern = load("res://data/skeleton_strike.tres")
+	_check(delay.windup_ms == strike.windup_ms and delay.hold_ms >= 300.0, "지연타의 준비 동작은 정타와 같고 멈춤만 더 길어야 한다")
+	var battle := _battle_with("res://data/wraith_delay.tres", 2)
+	_wait_attack(battle)
+	_advance_to(battle, battle.duel.runner.begin_ms + strike.windup_ms)
+	battle.tap()
+	_check(battle.stats.whiffs == 1, "정타 박자에 누르면 헛쳐야 한다")
+	_advance_and_tap(battle, 0.0)
+	_check(battle.stats.perfects == 1, "헛친 뒤에도 진짜 공격은 막을 수 있어야 한다")
+	battle.free()
+
+
+func _test_feint() -> void:
+	var battle := _battle_with("res://data/wraith_feint.tres", 2)
+	var verdicts: Array[Duel.Verdict] = []
+	battle.duel.judged.connect(func(verdict: Duel.Verdict) -> void: verdicts.append(verdict))
+	_wait_attack(battle)
+	_advance_to(battle, battle.duel.runner.contacts[0] + 200.0)
+	_check(battle.stats.hits == 0, "페인트에는 맞지 않아야 한다")
+	_advance_and_tap(battle, 0.0)
+	_check(battle.stats.perfects == 1, "참고 기다리면 진짜 공격을 막을 수 있어야 한다")
+	_wait_attack(battle)
+	_advance_to(battle, battle.duel.runner.contacts[0])
+	battle.tap()
+	_check(verdicts[-1].fooled and battle.stats.whiffs == 1, "페인트에 누르면 속은 것으로 알려야 한다")
+	_advance_and_tap(battle, 0.0)
+	_check(battle.stats.perfects == 2, "속은 뒤에도 경직이 풀려 진짜 공격을 막을 수 있어야 한다")
+	battle.free()
+
+
+func _test_counter() -> void:
+	var battle := _new_battle(1)
+	var maximum := battle.duel.enemy.posture_max
+	for i in 4:
+		_advance_and_tap(battle, 0.0)
+	_check(battle.duel.posture == maximum - 12.0, "Perfect 4번은 균형을 12 깎아야 한다")
+	_advance_and_tap(battle, 0.0)
+	_check(battle.duel.posture == maximum - 21.0, "5번째 Perfect는 반격으로 6을 더 깎아야 한다")
+	battle.free()
+
+
+func _test_defeat_and_retry() -> void:
+	var battle := _new_battle(1)
+	while battle.phase == Battle.Phase.FIGHT:
+		battle._process(FRAME)
+	_check(battle.phase == Battle.Phase.DEFEAT and battle.stats.hits == Duel.HEARTS, "하트를 모두 잃으면 져야 한다")
+	battle.tap()
+	_check(battle.phase == Battle.Phase.DEFEAT, "쓰러진 직후의 연타로 결과가 넘어가면 안 된다")
+	for i in 40:
+		battle._process(FRAME)
+	battle.tap()
+	_check(battle.phase == Battle.Phase.FIGHT and battle.enemy_index == 1, "1초 안에 같은 적에게 재도전할 수 있어야 한다")
+	_check(battle.duel.hearts == Duel.HEARTS and battle.duel.posture == battle.duel.enemy.posture_max, "재도전하면 처음 상태여야 한다")
+	battle.free()
+
+
+func _test_records() -> void:
+	var book := RecordBook.new()
+	_check(not book.submit(&"x", false, 0.4, 0.5).improved, "첫 도전은 신기록으로 치지 않는다")
+	var second := book.submit(&"x", false, 0.7, 0.2)
+	_check(second.improved and second.tries == 2 and second.best_progress == 0.7, "균형을 더 무너뜨리면 신기록이어야 한다")
+	var third := book.submit(&"x", true, 1.0, 0.6)
+	_check(third.improved and third.wins == 1 and third.best_perfect == 0.6, "이기면 Perfect 비율이 기록되어야 한다")
+	_check(not book.submit(&"x", true, 1.0, 0.5).improved, "기록을 넘지 못하면 신기록이 아니다")
+
+
+## 게임과 같은 규칙(Duel)으로 한 판을 끝까지 돌린다. next_tap(duel, now)은 다음 탭 시각을 주고, 없으면 INF다.
+func _play(enemy: EnemyData, next_tap: Callable) -> bool:
+	var duel := Duel.new(enemy, _bot_tuning, BattleStats.new(), 0.0)
+	var now := 0.0
+	while not duel.over:
+		var tap_at: float = next_tap.call(duel, now)
+		now = minf(now + 40.0, tap_at)
+		duel.update(now)
+		if now == tap_at:
+			duel.tap(now)
+	return duel.posture <= 0.0
+
+
+func _clear_rate(enemy: EnemyData, count: int, make_bot: Callable) -> float:
+	var wins := 0
 	for i in count:
-		contact += randf_range(1450.0, 1950.0)
-		judge.add_contact(contact)
-		while tap_at < contact + 100.0:
-			judge.tap(tap_at)
-			tap_at += randf_range(110.0, 170.0)
-	blocked = _bot.get(R.PERFECT, 0) + _bot.get(R.GOOD, 0)
-	print("연타 봇: 막음 %.0f%% (Perfect %.0f%%)" % [100.0 * blocked / count, 100.0 * _bot.get(R.PERFECT, 0) / count])
-	_check(float(blocked) / count < 0.65, "연타만으로 공격의 65% 이상을 막으면 안 된다")
-
-	var tally := {}
-	for i in count:
-		var result := _judge_at(randfn(0.0, 45.0))
-		tally[result] = tally.get(result, 0) + 1
-	print("평균 플레이어 봇(표준편차 45ms): Perfect %.0f%%, Good %.0f%%" % [
-		100.0 * tally.get(R.PERFECT, 0) / count, 100.0 * tally.get(R.GOOD, 0) / count])
+		wins += int(_play(enemy, make_bot.call()))
+	return float(wins) / count
 
 
-var _bot := {}
+func _enemies() -> Array[EnemyData]:
+	return [load("res://data/skeleton.tres"), load("res://data/goblin.tres"), load("res://data/wraith.tres")]
+
+
+## 쉬지 않고 누르는 봇. 끝까지 가는 비율이 1% 미만이어야 연타가 정답이 되지 않는다.
+func _test_masher_bot() -> void:
+	var make := func() -> Callable:
+		var plan := {at = 0.0}
+		return func(_duel: Duel, now: float) -> float:
+			if plan.at <= now:
+				plan.at = now + randf_range(110.0, 170.0)
+			return plan.at
+	var chapter := 1.0
+	for enemy in _enemies():
+		var rate := _clear_rate(enemy, 1500, make)
+		chapter *= rate
+		print("연타 봇 · %s: 승률 %.1f%%" % [enemy.display_name, rate * 100.0])
+	print("연타 봇 · 셋을 내리 이길 확률: %.3f%%" % (chapter * 100.0))
+	_check(chapter < 0.01, "연타 봇이 셋을 내리 이길 확률이 1% 미만이어야 한다")
+
+
+## 오차 표준편차 45ms로 누르고, 페인트와 지연타에는 가끔 속는 봇. 난이도 순서를 확인한다.
+func _test_average_bot() -> void:
+	const FOOLED := 0.3
+	var make := func() -> Callable:
+		var plan := {attack = -1.0, taps = []}
+		return func(duel: Duel, now: float) -> float:
+			var runner := duel.runner
+			if duel.attacking and plan.attack != runner.begin_ms:
+				plan.attack = runner.begin_ms
+				plan.taps = []
+				for hit in runner.contacts.size():
+					if runner.pattern.kinds[hit] == AttackPattern.Kind.STRIKE or randf() < FOOLED:
+						plan.taps.append(runner.contacts[hit] + randfn(0.0, 45.0))
+				if runner.pattern.hold_ms > 0.0 and randf() < FOOLED:
+					plan.taps.push_front(runner.begin_ms + runner.pattern.windup_ms + randfn(0.0, 45.0))
+			while not plan.taps.is_empty() and plan.taps[0] <= now:
+				plan.taps.pop_front()
+			return plan.taps[0] if not plan.taps.is_empty() else INF
+	var rates: Array[float] = []
+	for enemy in _enemies():
+		rates.append(_clear_rate(enemy, 2000, make))
+		print("평균 플레이어 봇 · %s: 승률 %.0f%%" % [enemy.display_name, rates[-1] * 100.0])
+	_check(rates[0] > rates[1] and rates[1] > rates[2], "뒤에 나오는 적일수록 어려워야 한다: %s" % [rates])
+
+
+var _bot_tuning := CombatTuning.new()

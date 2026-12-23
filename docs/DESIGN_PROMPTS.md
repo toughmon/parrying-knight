@@ -98,7 +98,7 @@ The same ogre gatekeeper, same pose, same framing and same background, now enrag
 
 ### 4-6. 자세 시트 (캐릭터 공용) · 3:2
 
-캐릭터 참조 이미지를 넣고 쓴다. 애니메이션을 만들 때 보는 참고용이며, 그대로 게임에 넣지 않는다.
+캐릭터 참조 이미지를 넣고 쓴다. 애니메이션을 만들 때 보는 참고용이다. M1 프로토타입은 이 시트를 잘라 그대로 쓰고, 정식 그림은 부위별로 다시 만든다.
 
 ```
 Pose reference sheet of the same character, same costume and same proportions, facing the viewer, six full-body poses in a clean grid of three columns and two rows with wide spacing. Pose 1: idle guard. Pose 2: wind-up, weapon raised far back, body coiled. Pose 3: hold, frozen at the peak of the wind-up, leaning in. Pose 4: strike, weapon swung down toward the viewer. Pose 5: recoil, weapon knocked away upward, chest open, off balance. Pose 6: defeated, down on one knee, head bowed. Each silhouette clearly different from the others. Hand-painted 2D game art, dark fantasy, soft even front lighting, flat plain light gray #C8C8C8 background, no labels.
@@ -108,10 +108,10 @@ Pose reference sheet of the same character, same costume and same proportions, f
 
 ### 5-1. 무너진 성문 (봉화 꺼짐) · 9:20
 
-접점이 놓이는 화면 55~62% 높이는 비워 둔다.
+접점이 놓이는 화면 55~62% 높이는 비워 둔다. 바닥은 화면 절반 높이에서 시작해야 한다. 땅바닥 높이에서 올려다본 그림이면 적이 공중에 떠 보인다.
 
 ```
-Vertical dark fantasy 2D game background, no characters. A colossal ruined castle gate seen straight on from the ground, broken portcullis, collapsed towers on both sides framing the image, an unlit stone beacon at the top of the gate, cracked stone road leading toward the viewer. Clear depth separation between sky, gate and foreground ground. The middle and lower-middle area is plain cold fog with very little detail, kept empty for characters. Moonless night, deep navy #0B1020 and black palette, thin cold rim light on edges, large simple shapes, hand-painted texture, no fire, no warm light.
+Vertical dark fantasy 2D game background, no characters. A colossal ruined castle gate seen straight on from a raised camera looking slightly down, standing in the distance in the upper half of the image, broken portcullis, collapsed towers on both sides framing the image, an unlit stone beacon at the top of the gate, cracked flagstone courtyard filling the entire lower half of the image, starting at the foot of the gate and running toward the viewer in clear perspective. Clear depth separation between sky, gate and foreground ground. The courtyard floor is empty and evenly lit by faint moonlight, kept clear for characters. Moonless night, deep navy #0B1020 and black palette, thin cold rim light on edges, large simple shapes, hand-painted texture, no fire, no warm light.
 ```
 
 ### 5-2. 무너진 성문 (봉화 켜짐) · 9:20
@@ -176,7 +176,7 @@ Mobile game app icon, extreme close-up of a broken longsword blade blocking a hu
 
 ## 7. 챕터 2~5 교체 표
 
-배경은 5-1의 `A colossal ruined castle gate ... toward the viewer.` 문장을, 보스는 4-5의 첫 문장부터 피부 묘사까지를 아래로 바꾼다. 나머지 문장은 그대로 둔다. 스타일을 정하는 부분이기 때문이다.
+배경은 5-1의 `A colossal ruined castle gate ... in clear perspective.` 문장을, 보스는 4-5의 첫 문장부터 피부 묘사까지를 아래로 바꾼다. 나머지 문장은 그대로 둔다. 스타일을 정하는 부분이기 때문이다.
 
 | 챕터 | 배경 문장 | 보스 문장 |
 |---|---|---|

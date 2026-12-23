@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="PoseSheet" format=3]
+
+[ext_resource type="Script" path="res://actors/pose_sheet.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/knight.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+texture = ExtResource("2")
+scale = 1.7
+brightness = 0.95
+flip = false
+contact_frame = 1
+contact = Vector2(1032, 84)
+regions = Array[Rect2]([Rect2(163, 44, 422, 594), Rect2(740, 38, 440, 599), Rect2(1382, 45, 416, 591), Rect2(69, 760, 566, 487), Rect2(725, 681, 484, 572), Rect2(1338, 848, 512, 403)])
+feet = PackedVector2Array(328, 630, 957, 627, 1595, 628, 315, 1238, 970, 1242, 1560, 1238)
+blades = Array[PackedVector2Array]([PackedVector2Array(467, 408, 578, 492), PackedVector2Array(1077, 118, 985, 46), PackedVector2Array(1632, 130, 1535, 54), PackedVector2Array(568, 995, 627, 1062), PackedVector2Array(1128, 748, 1069, 692), PackedVector2Array(1748, 1190, 1828, 1232)])
+eyes = Array[PackedVector2Array]([PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array()])

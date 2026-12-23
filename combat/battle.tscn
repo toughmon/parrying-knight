@@ -2,7 +2,10 @@
 
 [ext_resource type="Script" path="res://combat/battle.gd" id="battle"]
 [ext_resource type="Resource" path="res://data/combat_tuning.tres" id="tuning"]
-[ext_resource type="Resource" path="res://data/skeleton_strike.tres" id="pattern"]
+[ext_resource type="Script" path="res://combat/enemy_data.gd" id="enemy_data"]
+[ext_resource type="Resource" path="res://data/skeleton.tres" id="skeleton"]
+[ext_resource type="Resource" path="res://data/goblin.tres" id="goblin"]
+[ext_resource type="Resource" path="res://data/wraith.tres" id="wraith"]
 [ext_resource type="Resource" path="res://data/feedback_options.tres" id="options"]
 [ext_resource type="Resource" path="res://data/feedback_good.tres" id="good"]
 [ext_resource type="Resource" path="res://data/feedback_perfect.tres" id="perfect"]
@@ -19,7 +22,7 @@
 [node name="Battle" type="Node2D"]
 script = ExtResource("battle")
 tuning = ExtResource("tuning")
-pattern = ExtResource("pattern")
+enemies = Array[ExtResource("enemy_data")]([ExtResource("skeleton"), ExtResource("goblin"), ExtResource("wraith")])
 options = ExtResource("options")
 good = ExtResource("good")
 perfect = ExtResource("perfect")
@@ -35,9 +38,11 @@ script = ExtResource("stage")
 script = ExtResource("enemy")
 
 [node name="Knight" type="Node2D" parent="World"]
+z_index = 2
 script = ExtResource("knight")
 
 [node name="Feedback" type="Node2D" parent="World"]
+z_index = 3
 script = ExtResource("feedback")
 
 [node name="Sfx" type="Node" parent="."]

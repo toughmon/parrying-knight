@@ -1,22 +1,20 @@
 class_name Battle
 extends Node2D
-## 전투 진행: 공격 예약 → 판정 → 균형 붕괴 → 처형 → 봉화 점화 → 다시.
+## 전투 진행: 승부(Duel)의 결과를 화면과 소리로 옮기고, 처형 → 봉화 → 다음 적으로 잇는다.
 
-enum Phase { FIGHT, BROKEN, EXECUTE, CLEAR }
+enum Phase { FIGHT, BROKEN, EXECUTE, CLEAR, DEFEAT }
 
 ## 접점은 화면 높이의 이 비율에 고정된다.
 const CONTACT_HEIGHT := 0.585
-const FIRST_ATTACK_DELAY_MS := 900.0
-const PERFECT_DAMAGE := 3.0
-const GOOD_DAMAGE := 1.0
 ## 균형이 무너진 직후의 연타가 처형으로 새지 않게 막는 시간.
 const EXECUTE_GUARD_MS := 380.0
 const IGNITE_DELAY_MS := 950.0
 const RESULT_DELAY_MS := 2000.0
+## 결과 화면을 연타로 넘기지 않게 막는 시간. 재도전은 1초 안에 되어야 한다.
 const RETRY_GUARD_MS := 500.0
 
 @export var tuning: CombatTuning
-@export var pattern: AttackPattern
+@export var enemies: Array[EnemyData] = []
 @export var options: FeedbackOptions
 @export_group("Feedback")
 @export var good: FeedbackProfile
@@ -25,15 +23,12 @@ const RETRY_GUARD_MS := 500.0
 @export var hurt: FeedbackProfile
 
 var clock := CombatClock.new()
-var judge: ParryJudge
+var duel: Duel
 var stats := BattleStats.new()
+var records := RecordBook.new()
 var phase := Phase.FIGHT
-var resonance := 0
-var posture := 0.0
+var enemy_index := 0
 
-var _runner := AttackRunner.new()
-var _attacking := false
-var _next_attack_ms := 0.0
 var _phase_ms := 0.0
 var _ignited := false
 var _paused := false
@@ -51,25 +46,31 @@ var _paused := false
 func _ready() -> void:
 	# 터치를 프레임 끝까지 모으지 않고 들어오는 즉시 받는다.
 	Input.use_accumulated_input = false
-	judge = ParryJudge.new(tuning)
-	judge.judged.connect(_on_judged)
-	_runner.glinted.connect(_on_glinted)
-	_runner.swung.connect(func() -> void: _sfx.play(&"swing", -5.0))
 	_sfx.options = options
 	_feedback.options = options
 	_feedback.sfx = _sfx
 	_feedback.world = _world
-	_panel.setup({
-		"판정": tuning, "공격 박자": pattern, "Perfect": perfect, "Good": good,
-		"처형": execute, "피격": hurt, "설정": options,
-	}, tuning, stats)
+	_panel.setup(_tunable_sections(), tuning, stats, enemies)
 	_panel.closed.connect(_set_paused.bind(false))
+	_panel.enemy_chosen.connect(func(index: int) -> void:
+		enemy_index = index
+		start_round())
 	_hud.tune_pressed.connect(func() -> void:
 		_set_paused(true)
 		_panel.open())
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	start_round()
+
+
+func _tunable_sections() -> Dictionary:
+	var sections := {"판정": tuning}
+	for enemy in enemies:
+		sections[enemy.display_name] = enemy
+		for pattern in enemy.patterns:
+			sections["%s · %s" % [enemy.display_name, pattern.title]] = pattern
+	sections.merge({"Perfect": perfect, "Good": good, "처형": execute, "피격": hurt, "설정": options})
+	return sections
 
 
 func _notification(what: int) -> void:
@@ -82,19 +83,21 @@ func _notification(what: int) -> void:
 
 
 func start_round() -> void:
-	judge.reset()
+	var enemy := enemies[enemy_index]
 	stats.next_round()
+	duel = Duel.new(enemy, tuning, stats, clock.now_ms())
+	duel.attack_started.connect(func() -> void: _enemy.begin_attack(duel.runner))
+	duel.runner.glinted.connect(_on_glinted)
+	duel.runner.swung.connect(func(_hit: int) -> void: _sfx.play(&"swing", -5.0))
+	duel.judged.connect(_on_judged)
+	duel.ended.connect(_on_ended)
 	phase = Phase.FIGHT
-	posture = tuning.posture_max
-	resonance = 0
-	_attacking = false
-	_next_attack_ms = clock.now_ms() + FIRST_ATTACK_DELAY_MS
 	_ignited = false
 	_feedback.reset()
 	_stage.reset()
-	_enemy.reset()
+	_enemy.setup(enemy)
 	_knight.reset()
-	_hud.reset()
+	_hud.reset(enemy.display_name, Duel.HEARTS)
 	if stats.rounds == 1:
 		_hud.set_prompt("칼이 맞닿는 순간 탭!")
 
@@ -112,11 +115,15 @@ func tap() -> void:
 	var now := clock.now_ms()
 	match phase:
 		Phase.FIGHT:
-			judge.tap(now)
+			duel.tap(now)
 		Phase.BROKEN:
 			if now - _phase_ms > EXECUTE_GUARD_MS:
 				_begin_execute(now)
 		Phase.CLEAR:
+			if now - _phase_ms > RETRY_GUARD_MS:
+				enemy_index = (enemy_index + 1) % enemies.size()
+				start_round()
+		Phase.DEFEAT:
 			if now - _phase_ms > RETRY_GUARD_MS:
 				start_round()
 
@@ -129,80 +136,69 @@ func _process(delta: float) -> void:
 	var now := clock.now_ms()
 	match phase:
 		Phase.FIGHT:
-			_update_fight(now)
+			duel.update(now)
 		Phase.EXECUTE:
 			_update_execute(now)
 	var visual_dt := _feedback.tick(delta)
 	_stage.tick(visual_dt)
+	for figure: Figure in [_enemy, _knight]:
+		figure.set_daylight(_stage.daylight())
 	_enemy.tick(now, visual_dt)
 	_knight.tick(now)
 
 
-func _update_fight(now: float) -> void:
-	if not _attacking and now >= _next_attack_ms:
-		_attacking = true
-		_runner.begin(pattern, now)
-		judge.add_contact(_runner.contact_ms)
-		_enemy.begin_attack(pattern, _runner.contact_ms)
-	if _attacking:
-		_runner.update(now)
-	judge.update(now)
+func _on_glinted(order: int) -> void:
+	_enemy.glint(clock.now_ms(), order)
+	# 연타를 예고하는 소리는 한 음씩 올라가 횟수를 귀로도 셀 수 있다.
+	_sfx.play(&"glint", -9.0, pow(2.0, order * 3.0 / 12.0))
 
 
-func _on_glinted() -> void:
-	_enemy.glint(clock.now_ms())
-	_sfx.play(&"glint", -9.0)
-
-
-func _on_judged(result: ParryJudge.Result, offset_ms: float) -> void:
+func _on_judged(verdict: Duel.Verdict) -> void:
 	var now := clock.now_ms()
-	_hud.show_judgement(result, offset_ms)
-	match result:
+	_hud.show_verdict(verdict)
+	_hud.set_resonance(duel.resonance)
+	match verdict.result:
 		ParryJudge.Result.PERFECT:
-			stats.perfects += 1
-			resonance += 1
-			_parried(now, perfect, PERFECT_DAMAGE, offset_ms)
+			_parried(now, perfect, verdict)
 		ParryJudge.Result.GOOD:
-			stats.goods += 1
-			resonance = 0
-			_parried(now, good, GOOD_DAMAGE, offset_ms)
+			_parried(now, good, verdict)
 		ParryJudge.Result.WHIFF:
-			stats.whiffs += 1
 			_knight.whiff(now, tuning.whiff_lock_ms)
 			_sfx.play(&"whiff", -2.0)
 		ParryJudge.Result.HIT:
-			stats.hits += 1
-			resonance = 0
 			_knight.hurt(now)
 			_feedback.play_hurt(hurt)
-			_schedule_next(now)
-	stats.best_resonance = maxi(stats.best_resonance, resonance)
-	_hud.set_resonance(resonance)
+			_hud.set_hearts(duel.hearts)
 
 
-func _parried(now: float, profile: FeedbackProfile, damage: float, offset_ms: float) -> void:
-	stats.add_offset(offset_ms)
-	_runner.cancel_cues()
+func _parried(now: float, profile: FeedbackProfile, verdict: Duel.Verdict) -> void:
 	_hud.set_prompt("")
-	_enemy.deflected(now, profile.hitstop_ms, profile.recoil)
-	_knight.parry(now, profile.hitstop_ms)
-	_feedback.play_parry(profile, profile == perfect, resonance)
-	posture = maxf(posture - damage, 0.0)
-	_hud.set_posture(posture / tuning.posture_max)
-	if posture > 0.0:
-		_schedule_next(now)
-		return
-	phase = Phase.BROKEN
+	_hud.set_posture(duel.posture_ratio())
+	_enemy.deflected(now, verdict.hit, profile.hitstop_ms, profile.recoil * (1.5 if verdict.counter else 1.0))
+	_knight.parry(now, profile.hitstop_ms, verdict.counter)
+	_feedback.play_parry(profile, profile == perfect, duel.resonance)
+	if verdict.counter:
+		_feedback.play_counter(profile, profile.hitstop_ms + Knight.COUNTER_DELAY_MS)
+
+
+func _on_ended(won: bool) -> void:
+	var now := clock.now_ms()
 	_phase_ms = now
-	_enemy.kneel(now + profile.hitstop_ms + 90.0)
-	_sfx.play(&"stagger", -3.0)
-	_hud.set_prompt("탭하여 처형")
+	if won:
+		phase = Phase.BROKEN
+		_enemy.kneel(now + perfect.hitstop_ms + 90.0)
+		_sfx.play(&"stagger", -3.0)
+		_hud.set_prompt("탭하여 처형")
+		return
+	phase = Phase.DEFEAT
+	_knight.fall(now)
+	_sfx.play(&"stagger", -6.0, 0.8)
+	_hud.show_defeat(stats, duel.posture_ratio(), _submit_record(false))
+	_hud.set_prompt("탭하여 다시")
 
 
-func _schedule_next(now: float) -> void:
-	_attacking = false
-	_next_attack_ms = maxf(now, _runner.contact_ms) + pattern.recovery_ms \
-			+ randf_range(tuning.rest_min_ms, maxf(tuning.rest_min_ms, tuning.rest_max_ms))
+func _submit_record(won: bool) -> RecordBook.Entry:
+	return records.submit(duel.enemy.id, won, 1.0 - duel.posture_ratio(), stats.perfect_ratio())
 
 
 func _begin_execute(now: float) -> void:
@@ -224,8 +220,8 @@ func _update_execute(now: float) -> void:
 	if elapsed >= RESULT_DELAY_MS:
 		phase = Phase.CLEAR
 		_phase_ms = now
-		_hud.show_result(stats)
-		_hud.set_prompt("탭하여 다시")
+		_hud.show_victory(stats, _submit_record(true))
+		_hud.set_prompt("탭하여 다음 적" if enemy_index + 1 < enemies.size() else "탭하여 처음부터")
 
 
 func _set_paused(paused: bool) -> void:
@@ -241,6 +237,7 @@ func _layout() -> void:
 	var origin := Vector2(size.x / 2.0, size.y * CONTACT_HEIGHT)
 	_feedback.world_origin = origin
 	_world.position = origin
+	_stage.layout(size, origin)
 	var safe_top := 0.0
 	if OS.has_feature("mobile"):
 		safe_top = DisplayServer.get_display_safe_area().position.y * size.y / DisplayServer.window_get_size().y

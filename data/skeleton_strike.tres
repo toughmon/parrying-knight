@@ -4,7 +4,11 @@
 
 [resource]
 script = ExtResource("1")
+title = "정타"
+kinds = Array[int]([0])
 windup_ms = 800.0
+hold_ms = 0.0
 glint_lead_ms = 400.0
 swing_ms = 140.0
+gap_ms = 320.0
 recovery_ms = 450.0

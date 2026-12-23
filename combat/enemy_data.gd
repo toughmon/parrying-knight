@@ -1,0 +1,17 @@
+class_name EnemyData
+extends Resource
+## 적 하나. 새 적은 자세 시트와 공격 리소스를 묶어 이 파일만 추가하면 된다.
+
+const LABELS := {
+	&"posture_max": "균형",
+}
+
+## 기록을 저장할 때 쓰는 이름. 바꾸면 기록이 새로 시작된다.
+@export var id := &""
+@export var display_name := ""
+@export_range(3, 90, 3) var posture_max := 12.0
+## 첫 공격은 항상 맨 앞의 것이고, 그 뒤로는 섞여 나온다.
+@export var patterns: Array[AttackPattern] = []
+@export var sheet: PoseSheet
+@export var tint := Color.WHITE
+@export var eye_color := Color(0.62, 0.86, 1.0)

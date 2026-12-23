@@ -2,7 +2,7 @@
 
 적의 공격이 닿는 순간 탭해서 막아 내는 세로화면 원버튼 게임. Godot 4.7.2, GDScript.
 
-현재 단계는 **M0 손맛 프로토타입**이다. 기획은 [docs/GDD.md](docs/GDD.md), 아트 프롬프트는 [docs/DESIGN_PROMPTS.md](docs/DESIGN_PROMPTS.md), 효과음 출처는 [assets/audio/CREDITS.md](assets/audio/CREDITS.md)에 있다.
+현재 단계는 **M1 깊이**다. 해골 병사, 고블린 쌍검꾼, 망령 기사와 차례로 싸운다. 기획은 [docs/GDD.md](docs/GDD.md), 아트 프롬프트는 [docs/DESIGN_PROMPTS.md](docs/DESIGN_PROMPTS.md), 효과음 출처는 [assets/audio/CREDITS.md](assets/audio/CREDITS.md)에 있다.
 
 ## 실행
 
@@ -26,14 +26,31 @@ godot --headless --path . --export-debug Android build/parrying-knight.apk
 godot --headless --path . -s res://tests/run_tests.gd
 ```
 
+## 이미지 다시 자르기
+
+`assets/prototype/`의 원본을 바꾸면 아래를 실행해 `assets/sprites/`를 다시 만든다. 원본 폴더는 `.gdignore`로 게임에서 제외된다.
+
+```sh
+python tools/cut_sprites.py   # 캐릭터, 그림자, UI. Pillow, numpy, scipy 필요
+python tools/build_gate.py    # 성문 배경
+```
+
+자세의 위치가 달라졌다면 출력된 영역과 칼날·눈·접점 좌표를 `data/*_sheet.tres`에 옮기고 `cut_sprites.py`를 한 번 더 실행한다. 발밑 그림자를 그 좌표로 만들기 때문이다.
+
+## 적 추가하기
+
+1. `data/`에 공격(`AttackPattern`)과 자세 시트(`PoseSheet`) 리소스를 만든다.
+2. 둘을 묶은 `EnemyData` 리소스를 만들어 `combat/battle.tscn`의 `enemies`에 넣는다.
+
 ## 수치 조절
 
-게임 오른쪽 위 **조절** 버튼을 누르면 판정, 박자, 타격감 수치를 바로 바꿀 수 있다. 바꾼 값은 기기에 저장된다. **값 복사**로 꺼내 `data/*.tres`에 옮기면 기본값이 된다.
+게임 오른쪽 위 **조절** 버튼을 누르면 판정, 박자, 타격감 수치를 바로 바꿀 수 있다. 바꾼 값은 기기에 저장된다. 패널 위쪽의 적 이름을 누르면 그 적과 바로 싸운다. **값 복사**로 꺼내 `data/*.tres`에 옮기면 기본값이 된다.
 
 | 폴더 | 내용 |
 |---|---|
-| `combat/` | 판정, 시계, 전투 진행 |
+| `combat/` | 판정, 시계, 승부 규칙(`duel.gd`), 전투 진행, 기록 |
 | `feedback/` | 화면 정지, 불꽃, 빛, 흔들림, 진동, 소리 |
-| `actors/` | 기사, 적, 배경 (도형) |
+| `actors/` | 기사, 적, 배경과 셰이더 |
 | `ui/` | HUD, 조절 패널 |
-| `data/` | 수치 리소스 |
+| `data/` | 적, 공격, 자세 시트, 타격감 수치 |
+| `tools/` | 이미지 자르기, 배경 만들기 |

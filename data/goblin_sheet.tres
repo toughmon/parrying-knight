@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="PoseSheet" format=3]
+
+[ext_resource type="Script" path="res://actors/pose_sheet.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/goblin.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/goblin_shadow.png" id="3"]
+
+[resource]
+script = ExtResource("1")
+texture = ExtResource("2")
+shadow = ExtResource("3")
+scale = 1.65
+brightness = 1.25
+flip = false
+contact_frame = 3
+contact = Vector2(340, 1118)
+regions = Array[Rect2]([Rect2(49, 104, 590, 547), Rect2(697, 76, 513, 578), Rect2(1349, 63, 465, 576), Rect2(103, 713, 421, 514), Rect2(537, 713, 798, 513), Rect2(1330, 745, 511, 481)])
+feet = PackedVector2Array(322, 645, 950, 648, 1560, 632, 313, 1213, 930, 1215, 1590, 1215)
+blades = Array[PackedVector2Array]([PackedVector2Array(150, 475, 54, 568, 515, 470, 634, 551), PackedVector2Array(800, 163, 943, 81, 1125, 178, 998, 83), PackedVector2Array(1407, 215, 1483, 68, 1752, 225, 1680, 68), PackedVector2Array(335, 1115, 481, 1223, 345, 1115, 205, 1221), PackedVector2Array(685, 893, 542, 973, 1190, 893, 1330, 966), PackedVector2Array(1393, 1090, 1336, 1221, 1762, 1105, 1835, 1216)])
+eyes = Array[PackedVector2Array]([PackedVector2Array(354, 220, 409, 230), PackedVector2Array(993, 258, 1049, 273), PackedVector2Array(1592, 348, 1662, 361), PackedVector2Array(347, 827, 397, 837), PackedVector2Array(969, 771, 1013, 779), PackedVector2Array()])

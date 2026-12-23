@@ -2,15 +2,37 @@ class_name AttackPattern
 extends Resource
 ## 공격 하나의 박자. 새 공격은 이 리소스를 추가해서 만든다.
 
+## FEINT는 휘두르다 멈추는 속임수다. 판정이 없고 섬광도 없다.
+enum Kind { STRIKE, FEINT }
+
 const LABELS := {
 	&"windup_ms": "준비 → 접점 (ms)",
+	&"hold_ms": "든 채 멈춤 (ms)",
 	&"glint_lead_ms": "섬광 → 접점 (ms)",
 	&"swing_ms": "휘두르는 시간 (ms)",
+	&"gap_ms": "연타·페인트 간격 (ms)",
 	&"recovery_ms": "접점 후 회복 (ms)",
 }
+## 연타를 예고하는 섬광 사이의 간격.
+const GLINT_STEP_MS := 110.0
 
+## 조절 패널에 나오는 이름.
+@export var title := "정타"
+## 순서대로 이어지는 타격. 두 개 이상이면 gap_ms 간격으로 잇는다.
+@export var kinds: Array[Kind] = [Kind.STRIKE]
 @export_range(400, 2000, 10) var windup_ms := 800.0
-## 무기마다 고정한다. 장검 400ms.
+## 지연타. 준비 동작은 같고, 무기를 든 채 이만큼 더 기다린다.
+@export_range(0, 1500, 10) var hold_ms := 0.0
+## 무기마다 고정한다. 단검 300ms, 장검 400ms.
 @export_range(150, 900, 10) var glint_lead_ms := 400.0
 @export_range(60, 400, 10) var swing_ms := 140.0
+@export_range(280, 900, 10) var gap_ms := 320.0
 @export_range(250, 1200, 10) var recovery_ms := 450.0
+
+
+## 공격 시작을 0으로 둔 각 타격의 접점 시각. 페인트는 닿았을 시각이다.
+func contacts_ms() -> Array[float]:
+	var times: Array[float] = []
+	for i in kinds.size():
+		times.append(windup_ms + hold_ms + gap_ms * i)
+	return times

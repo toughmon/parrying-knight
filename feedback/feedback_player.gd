@@ -71,6 +71,14 @@ func play_parry(profile: FeedbackProfile, perfect: bool, resonance: int) -> void
 		sfx.play(&"good", profile.sound_db)
 
 
+## 공명 반격. 패링의 정지가 풀린 뒤 기사가 되받아 벤다.
+func play_counter(profile: FeedbackProfile, delay_ms: float) -> void:
+	_later(delay_ms, func() -> void:
+		_contact.slash()
+		_sparks.burst(profile.spark_count, profile.spark_speed * 1.2)
+		sfx.play(&"execute", profile.sound_db - 7.0, 1.35))
+
+
 func play_hurt(profile: FeedbackProfile) -> void:
 	_start(profile, 0.0)
 	sfx.play(&"hurt", profile.sound_db)
