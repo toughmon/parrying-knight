@@ -2,7 +2,7 @@ class_name Battle
 extends Node2D
 ## 전투 진행: 승부(Duel)의 결과를 화면과 소리로 옮기고, 처형 → 봉화 → 다음 적으로 잇는다.
 
-enum Phase { FIGHT, BROKEN, EXECUTE, CLEAR, DEFEAT }
+enum Phase { READY, FIGHT, BROKEN, EXECUTE, CLEAR, DEFEAT }
 
 ## 접점은 화면 높이의 이 비율에 고정된다.
 const CONTACT_HEIGHT := 0.585
@@ -27,7 +27,7 @@ var clock := CombatClock.new()
 var duel: Duel
 var stats := BattleStats.new()
 var records := RecordBook.new()
-var phase := Phase.FIGHT
+var phase := Phase.READY
 var enemy_index := 0
 
 var _phase_ms := 0.0
@@ -63,6 +63,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	start_round()
+	_wait_for_first_tap()
 
 
 func _tunable_sections() -> Dictionary:
@@ -105,8 +106,19 @@ func start_round() -> void:
 	_enemy.setup(enemy)
 	_knight.reset()
 	_hud.reset(enemy.display_name, Duel.HEARTS, enemy.phases().size())
-	if stats.rounds == 1:
-		_hud.set_prompt("칼이 맞닿는 순간 탭!")
+
+
+## 게임을 켠 직후에는 탭할 때까지 적이 공격하지 않는다.
+## 안드로이드가 처음 실행할 때 띄우는 전체 화면 안내에 가려진 채로 맞지 않게 한다.
+func _wait_for_first_tap() -> void:
+	phase = Phase.READY
+	_hud.set_prompt("탭하여 시작")
+
+
+func _begin_fight(now: float) -> void:
+	phase = Phase.FIGHT
+	duel.next_attack_ms = now + Duel.FIRST_ATTACK_DELAY_MS
+	_hud.set_prompt("칼이 맞닿는 순간 탭!")
 
 
 func _input(event: InputEvent) -> void:
@@ -121,6 +133,8 @@ func _input(event: InputEvent) -> void:
 func tap() -> void:
 	var now := clock.now_ms()
 	match phase:
+		Phase.READY:
+			_begin_fight(now)
 		Phase.FIGHT:
 			duel.tap(now)
 		Phase.BROKEN:

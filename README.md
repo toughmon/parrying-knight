@@ -2,7 +2,7 @@
 
 적의 공격이 닿는 순간 탭해서 막아 내는 세로화면 원버튼 게임. Godot 4.7.2, GDScript.
 
-현재 단계는 **M1 깊이**다. 해골 병사, 고블린 쌍검꾼, 망령 기사와 차례로 싸운다. 기획은 [docs/GDD.md](docs/GDD.md), 아트 프롬프트는 [docs/DESIGN_PROMPTS.md](docs/DESIGN_PROMPTS.md), 효과음 출처는 [assets/audio/CREDITS.md](assets/audio/CREDITS.md)에 있다.
+현재 단계는 **M1 깊이**다. 해골 병사, 고블린 쌍검꾼, 망령 기사, 2단계 보스 성문지기 오우거와 차례로 싸운다. 기획은 [docs/GDD.md](docs/GDD.md), 아트 프롬프트는 [docs/DESIGN_PROMPTS.md](docs/DESIGN_PROMPTS.md), 효과음 출처는 [assets/audio/CREDITS.md](assets/audio/CREDITS.md)에 있다.
 
 ## 실행
 
@@ -15,10 +15,10 @@ godot --path . --editor   # 에디터로 열기
 
 ```sh
 godot --headless --path . --export-debug Android build/parrying-knight.apk
-/opt/homebrew/share/android-commandlinetools/platform-tools/adb install -r build/parrying-knight.apk
+adb install -r build/parrying-knight.apk
 ```
 
-폰에서 개발자 옵션의 USB 디버깅을 켜고 연결해야 한다.
+폰에서 개발자 옵션의 USB 디버깅을 켜고 연결해야 한다. `adb`는 Android SDK의 `platform-tools`에 있다. 첫 명령 전에 `build` 폴더를 만들어 둔다.
 
 ## 테스트
 

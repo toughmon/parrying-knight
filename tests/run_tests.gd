@@ -22,6 +22,7 @@ func _run() -> void:
 	_test_whiff_lock()
 	_test_late_tap()
 	_test_offset_correction()
+	_test_waits_for_first_tap()
 	_test_reacts_on_tap()
 	_test_hitstop_keeps_schedule()
 	_test_full_round()
@@ -94,7 +95,15 @@ func _test_offset_correction() -> void:
 	_check(judge.tap(1090.0) == R.PERFECT, "40ms 보정 시 +90ms 탭은 Perfect여야 한다")
 
 
+## 첫 탭으로 싸움을 시작한 전투.
 func _new_battle(enemy_index := 0) -> Battle:
+	var battle := _waiting_battle(enemy_index)
+	battle.tap()
+	return battle
+
+
+## 게임을 막 켜서 첫 탭을 기다리는 전투.
+func _waiting_battle(enemy_index := 0) -> Battle:
 	var battle: Battle = load("res://combat/battle.tscn").instantiate()
 	battle.clock.manual = true
 	battle.enemy_index = enemy_index
@@ -127,6 +136,21 @@ func _advance_and_tap(battle: Battle, offset: float) -> void:
 	_wait_attack(battle)
 	_advance_to(battle, battle.duel.runner.contacts[battle.duel._open_hits[0]] + offset)
 	battle.tap()
+
+
+func _test_waits_for_first_tap() -> void:
+	var battle := _waiting_battle()
+	_advance_to(battle, 20000.0)
+	_check(battle.phase == Battle.Phase.READY and not battle.duel.attacking and battle.duel.hearts == Duel.HEARTS, "첫 탭 전에는 적이 공격하면 안 된다")
+	battle.tap()
+	_check(battle.phase == Battle.Phase.FIGHT and battle.stats.whiffs == 0, "첫 탭은 헛침이 아니라 시작이어야 한다")
+	_wait_attack(battle)
+	_check(battle.duel.runner.begin_ms >= 20000.0 + Duel.FIRST_ATTACK_DELAY_MS, "시작하자마자 공격하지 않고 숨을 돌릴 틈을 줘야 한다")
+	battle.free()
+	battle = _waiting_battle()
+	battle._panel.enemy_chosen.emit(2)
+	_check(battle.phase == Battle.Phase.FIGHT and battle.enemy_index == 2, "첫 탭 전에도 조절 패널에서 고른 적과 바로 싸울 수 있어야 한다")
+	battle.free()
 
 
 func _test_reacts_on_tap() -> void:
