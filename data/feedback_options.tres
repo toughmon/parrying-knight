@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="FeedbackOptions" format=3]
+
+[ext_resource type="Script" path="res://feedback/feedback_options.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+shake = 1.0
+flash = 1.0
+vibration = 1.0
+sound = 1.0

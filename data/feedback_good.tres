@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="FeedbackProfile" format=3]
+
+[ext_resource type="Script" path="res://feedback/feedback_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+hitstop_ms = 50.0
+shake_px = 4.0
+shake_ms = 140.0
+zoom = 0.0
+recoil = 0.35
+spark_count = 10
+spark_speed = 1500.0
+flare_px = 200.0
+ring_px = 0.0
+light_radius = 340.0
+light_energy = 1.2
+light_hold_ms = 60.0
+light_fade_ms = 160.0
+light_color = Color(1, 0.72, 0.38, 1)
+vibrate_ms = 15
+vibrate_amplitude = 0.4
+sound_db = -4.0

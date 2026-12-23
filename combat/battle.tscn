@@ -1,0 +1,51 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://combat/battle.gd" id="battle"]
+[ext_resource type="Resource" path="res://data/combat_tuning.tres" id="tuning"]
+[ext_resource type="Resource" path="res://data/skeleton_strike.tres" id="pattern"]
+[ext_resource type="Resource" path="res://data/feedback_options.tres" id="options"]
+[ext_resource type="Resource" path="res://data/feedback_good.tres" id="good"]
+[ext_resource type="Resource" path="res://data/feedback_perfect.tres" id="perfect"]
+[ext_resource type="Resource" path="res://data/feedback_execute.tres" id="execute"]
+[ext_resource type="Resource" path="res://data/feedback_hurt.tres" id="hurt"]
+[ext_resource type="Script" path="res://actors/stage.gd" id="stage"]
+[ext_resource type="Script" path="res://actors/enemy.gd" id="enemy"]
+[ext_resource type="Script" path="res://actors/knight.gd" id="knight"]
+[ext_resource type="Script" path="res://feedback/feedback_player.gd" id="feedback"]
+[ext_resource type="Script" path="res://feedback/sfx.gd" id="sfx"]
+[ext_resource type="Script" path="res://ui/hud.gd" id="hud"]
+[ext_resource type="Script" path="res://ui/tuning_panel.gd" id="panel"]
+
+[node name="Battle" type="Node2D"]
+script = ExtResource("battle")
+tuning = ExtResource("tuning")
+pattern = ExtResource("pattern")
+options = ExtResource("options")
+good = ExtResource("good")
+perfect = ExtResource("perfect")
+execute = ExtResource("execute")
+hurt = ExtResource("hurt")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Stage" type="Node2D" parent="World"]
+script = ExtResource("stage")
+
+[node name="Enemy" type="Node2D" parent="World"]
+script = ExtResource("enemy")
+
+[node name="Knight" type="Node2D" parent="World"]
+script = ExtResource("knight")
+
+[node name="Feedback" type="Node2D" parent="World"]
+script = ExtResource("feedback")
+
+[node name="Sfx" type="Node" parent="."]
+script = ExtResource("sfx")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+script = ExtResource("hud")
+
+[node name="TuningPanel" type="CanvasLayer" parent="."]
+layer = 10
+script = ExtResource("panel")
