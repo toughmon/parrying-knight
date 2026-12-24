@@ -18,6 +18,8 @@ const COUNTER_DAMAGE := 6.0
 const FIRST_ATTACK_DELAY_MS := 900.0
 ## 단계가 바뀔 때 무릎을 꿇었다 일어나 포효하는 시간. 이 동안은 공격하지 않는다.
 const PHASE_BREAK_MS := 2300.0
+## 단계를 넘기면 되찾는 하트.
+const PHASE_HEAL := 1
 ## 페인트가 멈춘 뒤 이 시간까지의 헛침은 속은 것으로 본다.
 const FOOLED_AFTER_MS := 200.0
 
@@ -166,6 +168,7 @@ func _enter_next_phase() -> void:
 	_broken_posture += enemy.posture_max
 	enemy = enemy.next_phase
 	posture = enemy.posture_max
+	hearts = mini(hearts + PHASE_HEAL, HEARTS)
 	judge.reset()
 	_open_hits.clear()
 	attacking = false

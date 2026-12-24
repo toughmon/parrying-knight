@@ -11,11 +11,11 @@
 script = ExtResource("1")
 id = &"ogre"
 display_name = "성문지기 오우거"
-posture_max = 36.0
+posture_max = 18.0
 patterns = Array[ExtResource("2")]([ExtResource("4"), ExtResource("5")])
 sheet = ExtResource("3")
 tint = Color(1, 0.84, 0.82, 1)
 eye_color = Color(1, 0.26, 0.2, 1)
 weapon_pitch = 0.72
 finale = ExtResource("6")
-finale_below = 18.0
+finale_below = 9.0

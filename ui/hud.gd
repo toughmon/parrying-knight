@@ -41,6 +41,8 @@ var _bar_flash := 0.0
 var _hearts_left := 0
 var _hearts_max := 0
 var _heart_flash := 0.0
+## 방금 잃었거나 되찾아 반짝이는 칸.
+var _flashing_heart := 0
 var _resonance_count := 0
 var _time := 0.0
 var _judgement_tween: Tween
@@ -141,6 +143,9 @@ func begin_phase(left: int) -> void:
 
 
 func set_hearts(count: int) -> void:
+	if count == _hearts_left:
+		return
+	_flashing_heart = mini(count, _hearts_left)
 	_hearts_left = count
 	_heart_flash = 1.0
 
@@ -284,10 +289,10 @@ func _draw_drained(fill: Rect2, ratio: float, color: Color) -> void:
 func _draw_hearts() -> void:
 	for i in _hearts_max:
 		var alive := i < _hearts_left
-		var just_lost := i == _hearts_left and _heart_flash > 0.0
+		var flashing := i == _flashing_heart and _heart_flash > 0.0
 		var size := HEART_PX * (1.0 if alive else 0.62)
 		var tint := Color.WHITE if alive else Color(0.28, 0.32, 0.42)
-		if just_lost:
+		if flashing:
 			size = lerpf(size, HEART_PX * 1.5, _heart_flash)
 			tint = tint.lerp(Color(2.0, 1.6, 1.6), _heart_flash)
 		var center := Vector2((i + 0.5) * HEART_PX, HEART_PX / 2.0)

@@ -162,6 +162,7 @@ func _process(delta: float) -> void:
 				_roar_ms = INF
 				_feedback.play_roar(roar)
 				_hud.begin_phase(duel.enemy.phases().size())
+				_hud.set_hearts(duel.hearts)
 		Phase.EXECUTE:
 			_update_execute(now)
 	var visual_dt := _feedback.tick(delta)

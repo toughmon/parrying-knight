@@ -14,7 +14,7 @@ const LABELS := {
 
 @export_range(10, 120, 1) var perfect_ms := 50.0
 @export_range(40, 250, 5) var good_early_ms := 130.0
-@export_range(40, 200, 5) var good_late_ms := 80.0
+@export_range(40, 200, 5) var good_late_ms := 100.0
 @export_range(0, 800, 10) var whiff_lock_ms := 350.0
 ## 기기 지연으로 탭이 늦게 기록되는 만큼 빼 준다.
 @export_range(-80, 80, 1) var input_offset_ms := 0.0

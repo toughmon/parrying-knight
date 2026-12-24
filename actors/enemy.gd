@@ -2,7 +2,8 @@ class_name Enemy
 extends Figure
 ## 적. 자세를 판정 시계의 함수로 계산하므로 화면이 멈춰도 판정과 어긋나지 않는다.
 
-const PASS_THROUGH_MS := 80.0
+## 막지 못한 칼이 기사에게 닿기까지의 시간. 늦은 Good의 끝과 같다.
+const PASS_THROUGH_MS := 100.0
 const GLINT_MS := 210.0
 const TRAIL_MS := 120.0
 const KNEEL_MS := 380.0

@@ -5,6 +5,19 @@ extends SceneTree
 const R := ParryJudge.Result
 const FRAME := 1.0 / 60.0
 
+## 싸우는 순서대로 적은 챕터. 마지막 적이 보스다. 챕터를 추가하면 여기에 한 줄을 더한다.
+## skill_ms는 그 챕터를 하는 사람의 탭 오차(표준편차)다. 80은 실제 기록(해골 8판 5승, 고블린 10판 4승, 망령 5판 0승)에 맞춘 값이다.
+const CHAPTERS: Array[Dictionary] = [
+	{skill_ms = 80.0, enemies = ["skeleton", "goblin", "wraith", "ogre"]},
+]
+## 난이도 곡선의 목표. docs/GDD.md 6.1을 따른다.
+const OPENER_RATE := 0.8
+const BOSS_RATE_MIN := 0.25
+const BOSS_RATE_MAX := 0.45
+const MAX_DROP := 0.3
+const RELIEF := 0.3
+const MAX_LEAD_CHANGE_MS := 80.0
+
 var _failures := 0
 var _checks := 0
 
@@ -38,8 +51,9 @@ func _run() -> void:
 	_test_boss_finale()
 	_test_defeat_and_retry()
 	_test_records()
+	_test_saved_tuning()
 	_test_masher_bot()
-	_test_average_bot()
+	_test_difficulty_curve()
 	print("%d개 확인, 실패 %d개" % [_checks, _failures])
 	quit(1 if _failures else 0)
 
@@ -61,7 +75,7 @@ func _judge_at(offset: float) -> R:
 func _test_boundaries() -> void:
 	var expected := {
 		-131.0: R.WHIFF, -130.0: R.GOOD, -51.0: R.GOOD, -50.0: R.PERFECT, 0.0: R.PERFECT,
-		50.0: R.PERFECT, 51.0: R.GOOD, 80.0: R.GOOD, 81.0: R.WHIFF,
+		50.0: R.PERFECT, 51.0: R.GOOD, 100.0: R.GOOD, 101.0: R.WHIFF,
 	}
 	for offset: float in expected:
 		_check(_judge_at(offset) == expected[offset], "%+dms 판정이 %s가 아니라 %s" % [
@@ -188,6 +202,7 @@ func _test_hitstop_keeps_schedule() -> void:
 
 func _test_full_round() -> void:
 	var battle := _new_battle()
+	_check(battle.enemies == _enemies(), "CHAPTERS에 적힌 적과 게임에 나오는 적이 같아야 한다")
 	for index in battle.enemies.size():
 		_check(battle.duel.enemy == battle.enemies[index], "%d번째 적이 순서대로 나와야 한다" % index)
 		while battle.phase == Battle.Phase.FIGHT:
@@ -284,7 +299,7 @@ func _test_combo() -> void:
 	_check(battle.stats.perfects == 2 and not battle.duel.attacking, "두 타를 모두 막으면 공격이 끝나야 한다")
 
 	_wait_attack(battle)
-	_advance_to(battle, battle.duel.runner.contacts[0] + 90.0)
+	_advance_to(battle, battle.duel.runner.contacts[0] + 110.0)
 	battle._process(FRAME)
 	_check(battle.stats.hits == 1 and battle.duel.attacking, "첫 타를 맞아도 둘째 타는 따로 막을 수 있어야 한다")
 	_advance_and_tap(battle, 0.0)
@@ -309,9 +324,9 @@ func _glint_times(path: String) -> Array[float]:
 func _test_glints() -> void:
 	var expected := {
 		"res://data/skeleton_strike.tres": [-400.0], "res://data/wraith_delay.tres": [-400.0], "res://data/wraith_feint.tres": [-400.0],
-		"res://data/goblin_strike.tres": [-300.0], "res://data/goblin_double.tres": [-300.0, -190.0],
-		"res://data/ogre_strike.tres": [-550.0], "res://data/ogre_delay.tres": [-550.0], "res://data/ogre_feint.tres": [-550.0],
-		"res://data/ogre_triple.tres": [-550.0, -440.0, -330.0], "res://data/ogre_flurry.tres": [-550.0, -462.0, -374.0, -286.0, -198.0, -110.0],
+		"res://data/goblin_strike.tres": [-320.0], "res://data/goblin_double.tres": [-320.0, -210.0],
+		"res://data/ogre_strike.tres": [-480.0], "res://data/ogre_delay.tres": [-480.0], "res://data/ogre_feint.tres": [-480.0],
+		"res://data/ogre_triple.tres": [-480.0, -370.0, -260.0], "res://data/ogre_flurry.tres": [-480.0, -403.0, -326.0, -249.0, -172.0, -96.0],
 	}
 	for path: String in expected:
 		var times := _glint_times(path)
@@ -353,7 +368,8 @@ func _test_feint() -> void:
 
 func _test_counter() -> void:
 	var battle := _new_battle(1)
-	var maximum := battle.duel.enemy.posture_max
+	var maximum := 60.0
+	battle.duel.posture = maximum
 	for i in 4:
 		_advance_and_tap(battle, 0.0)
 	_check(battle.duel.posture == maximum - 12.0, "Perfect 4번은 균형을 12 깎아야 한다")
@@ -390,10 +406,11 @@ func _test_boss_phases() -> void:
 	battle.duel.enemy.patterns = [load("res://data/ogre_triple.tres")] as Array[AttackPattern]
 	battle.duel.posture = 3.0
 	battle.duel.hearts = 2
+	battle._hud.set_hearts(2)
 	_advance_and_tap(battle, 0.0)
 	var broken_at := battle.clock.now_ms()
 	_check(battle.phase == Battle.Phase.FIGHT and battle.duel.enemy == first.next_phase, "1단계가 무너지면 처형 대신 2단계로 넘어가야 한다")
-	_check(battle.duel.posture == first.next_phase.posture_max and battle.duel.hearts == 2, "균형은 다시 차고 하트는 그대로여야 한다")
+	_check(battle.duel.posture == first.next_phase.posture_max and battle.duel.hearts == 3, "균형이 다시 차고 하트를 하나 되찾아야 한다")
 	_check(battle.duel.resonance == 2 and not battle.duel.attacking, "공명은 이어지고 남은 연타는 끊겨야 한다")
 	_check(is_equal_approx(battle.duel.progress(), 0.5), "기록에는 전체 단계의 절반으로 남아야 한다")
 	_advance_to(battle, broken_at + 600.0)
@@ -402,6 +419,7 @@ func _test_boss_phases() -> void:
 	_advance_to(battle, broken_at + Enemy.BREAK_MS + 100.0)
 	battle._process(0.0)
 	_check(battle._enemy._view.frame == PoseSheet.Frame.RECOIL and battle._enemy._data == first.next_phase, "2단계 모습으로 일어나 포효해야 한다")
+	_check(battle._hud._hearts_left == 3, "되찾은 하트가 화면에 보여야 한다")
 	_check(battle._hud._phases_left == 1 and battle._feedback._profile == battle.roar, "게이지가 다시 차고 포효 연출이 나와야 한다")
 	_check(battle.stats.hits == 0, "끊긴 연타에 맞으면 안 된다")
 	_wait_attack(battle)
@@ -475,7 +493,17 @@ func _clear_rate(enemy: EnemyData, count: int, make_bot: Callable) -> float:
 
 
 func _enemies() -> Array[EnemyData]:
-	return [load("res://data/skeleton.tres"), load("res://data/goblin.tres"), load("res://data/wraith.tres"), load("res://data/ogre.tres")]
+	var all: Array[EnemyData] = []
+	for chapter in CHAPTERS:
+		all.append_array(_chapter_enemies(chapter))
+	return all
+
+
+func _chapter_enemies(chapter: Dictionary) -> Array[EnemyData]:
+	var all: Array[EnemyData] = []
+	for id: String in chapter.enemies:
+		all.append(load("res://data/%s.tres" % id))
+	return all
 
 
 ## 모든 단계의 공격과 난전.
@@ -494,38 +522,106 @@ func _test_masher_bot() -> void:
 			if plan.at <= now:
 				plan.at = now + randf_range(110.0, 170.0)
 			return plan.at
-	var chapter := 1.0
-	for enemy in _enemies():
-		var rate := _clear_rate(enemy, 1500, make)
-		chapter *= rate
-		print("연타 봇 · %s: 승률 %.1f%%" % [enemy.display_name, rate * 100.0])
-	print("연타 봇 · 모두 내리 이길 확률: %.3f%%" % (chapter * 100.0))
-	_check(chapter < 0.01, "연타 봇이 모두 내리 이길 확률이 1% 미만이어야 한다")
+	for i in CHAPTERS.size():
+		var chapter := 1.0
+		for enemy in _chapter_enemies(CHAPTERS[i]):
+			var rate := _clear_rate(enemy, 1500, make)
+			chapter *= rate
+			print("연타 봇 · %s: 승률 %.1f%%" % [enemy.display_name, rate * 100.0])
+		print("연타 봇 · 챕터 %d를 내리 이길 확률: %.3f%%" % [i + 1, chapter * 100.0])
+		_check(chapter < 0.01, "연타 봇이 챕터 %d를 내리 이길 확률이 1%% 미만이어야 한다" % (i + 1))
 
 
-## 오차 표준편차 45ms로 누르고, 페인트와 지연타에는 가끔 속는 봇. 난이도 순서를 확인한다.
-func _test_average_bot() -> void:
+## 사람처럼 틀리는 봇. 페인트와 지연타에 가끔 속고, 가끔은 앞의 적에게서 익힌 박자로 누른다.
+func _player_bot(skill_ms: float, old_lead_ms: float) -> Callable:
 	const FOOLED := 0.3
-	var make := func() -> Callable:
+	const OLD_RHYTHM := 0.1
+	return func() -> Callable:
 		var plan := {attack = -1.0, taps = []}
 		return func(duel: Duel, now: float) -> float:
 			var runner := duel.runner
 			if duel.attacking and plan.attack != runner.begin_ms:
 				plan.attack = runner.begin_ms
 				plan.taps = []
+				var slip := old_lead_ms - runner.pattern.glint_lead_ms if randf() < OLD_RHYTHM else 0.0
 				for hit in runner.contacts.size():
-					if runner.pattern.kinds[hit] == AttackPattern.Kind.STRIKE or randf() < FOOLED:
-						plan.taps.append(runner.contacts[hit] + randfn(0.0, 45.0))
+					if runner.pattern.kinds[hit] == AttackPattern.Kind.STRIKE:
+						plan.taps.append(runner.contacts[hit] + slip + randfn(0.0, skill_ms))
+						slip = 0.0
+					elif randf() < FOOLED:
+						plan.taps.append(runner.contacts[hit] + randfn(0.0, skill_ms))
 				if runner.pattern.hold_ms > 0.0 and randf() < FOOLED:
-					plan.taps.push_front(runner.begin_ms + runner.pattern.windup_ms + randfn(0.0, 45.0))
+					plan.taps.append(runner.begin_ms + runner.pattern.windup_ms + randfn(0.0, skill_ms))
+				plan.taps.sort()
 			while not plan.taps.is_empty() and plan.taps[0] <= now:
 				plan.taps.pop_front()
 			return plan.taps[0] if not plan.taps.is_empty() else INF
-	var rates: Array[float] = []
-	for enemy in _enemies():
-		rates.append(_clear_rate(enemy, 2000, make))
-		print("평균 플레이어 봇 · %s: 승률 %.0f%%" % [enemy.display_name, rates[-1] * 100.0])
-	_check(range(1, rates.size()).all(func(i: int) -> bool: return rates[i - 1] > rates[i]), "뒤에 나오는 적일수록 어려워야 한다: %s" % [rates])
+
+
+## 챕터 안에서는 보스까지 차츰 어려워지고, 보스를 넘기면 다시 쉬워져야 한다.
+func _test_difficulty_curve() -> void:
+	var old_lead := 0.0
+	var last_skill := 0.0
+	var last_boss_rate := 0.0
+	for i in CHAPTERS.size():
+		var skill: float = CHAPTERS[i].skill_ms
+		var enemies := _chapter_enemies(CHAPTERS[i])
+		var rates: Array[float] = []
+		for enemy in enemies:
+			var lead := enemy.patterns[0].glint_lead_ms
+			_check(_all_patterns(enemy).all(func(p: AttackPattern) -> bool: return p.glint_lead_ms == lead), "%s: 섬광에서 접점까지의 시간은 모든 공격이 같아야 한다" % enemy.display_name)
+			if old_lead == 0.0:
+				old_lead = lead
+			_check(absf(lead - old_lead) <= MAX_LEAD_CHANGE_MS, "%s: 앞의 적보다 박자가 %.0fms 넘게 달라지면 안 된다" % [enemy.display_name, MAX_LEAD_CHANGE_MS])
+			if rates.is_empty() and i > 0:
+				var relief := _clear_rate(enemy, 2000, _player_bot(last_skill, old_lead))
+				_check(relief >= last_boss_rate + RELIEF, "%s: 앞 챕터의 보스(%.0f%%)보다 훨씬 쉬워야 한다: %.0f%%" % [enemy.display_name, last_boss_rate * 100.0, relief * 100.0])
+			rates.append(_clear_rate(enemy, 2000, _player_bot(skill, old_lead)))
+			print("챕터 %d 플레이어 봇 · %s: 승률 %.0f%%" % [i + 1, enemy.display_name, rates[-1] * 100.0])
+			old_lead = lead
+		_check(rates[0] >= OPENER_RATE, "챕터 %d의 첫 적은 숨을 돌릴 만큼 쉬워야 한다: %.2f" % [i + 1, rates[0]])
+		_check(rates[-1] >= BOSS_RATE_MIN and rates[-1] <= BOSS_RATE_MAX, "챕터 %d의 보스는 서너 번 안에 이길 만해야 한다: %.2f" % [i + 1, rates[-1]])
+		for n in range(1, rates.size()):
+			var drop := rates[n - 1] - rates[n]
+			_check(drop > 0.0 and drop <= MAX_DROP, "챕터 %d는 갑자기 어려워지는 곳 없이 차츰 어려워져야 한다: %s" % [i + 1, rates])
+		last_skill = skill
+		last_boss_rate = rates[-1]
+
+
+## 기본값을 고치면 조절 패널을 써 본 기기에서도 반영되어야 한다.
+func _test_saved_tuning() -> void:
+	const PATH := "user://test_tuning.cfg"
+	var battle := _new_battle()
+	var panel := battle._panel
+	var ogre := battle.enemies[3]
+	var posture := ogre.posture_max
+	var late := battle.tuning.good_late_ms
+	TuningPanel.persist = true
+
+	ogre.posture_max = posture + 3.0
+	panel.save(PATH)
+	var file := ConfigFile.new()
+	file.load(PATH)
+	_check(file.get_sections().size() == 2 and file.get_section_keys(ogre.display_name) == PackedStringArray(["posture_max"]), "바꾼 값만 저장해야 한다: %s" % file.get_sections())
+	panel._reset()
+	panel._load(PATH)
+	_check(ogre.posture_max == posture + 3.0, "바꾼 값은 다시 불러와야 한다")
+	panel._reset()
+
+	var old := ConfigFile.new()
+	old.set_value(ogre.display_name, "posture_max", 36.0)
+	old.set_value("판정", "good_late_ms", 80.0)
+	old.set_value("판정", "input_offset_ms", 20.0)
+	old.set_value("설정", "shake", 0.5)
+	old.save(PATH)
+	panel._load(PATH)
+	_check(ogre.posture_max == posture and battle.tuning.good_late_ms == late, "옛 버전이 저장한 난이도가 새 기본값을 덮으면 안 된다")
+	_check(battle.tuning.input_offset_ms == 20.0 and battle.options.shake == 0.5, "기기에 맞춘 값은 옛 파일에서도 가져와야 한다")
+
+	panel._reset()
+	TuningPanel.persist = false
+	DirAccess.remove_absolute(PATH)
+	battle.free()
 
 
 var _bot_tuning := CombatTuning.new()

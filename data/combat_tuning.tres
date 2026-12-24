@@ -6,7 +6,7 @@
 script = ExtResource("1")
 perfect_ms = 50.0
 good_early_ms = 130.0
-good_late_ms = 80.0
+good_late_ms = 100.0
 whiff_lock_ms = 350.0
 input_offset_ms = 0.0
 rest_min_ms = 200.0

@@ -23,7 +23,8 @@ const GLINT_STEP_MS := 110.0
 @export_range(400, 2000, 10) var windup_ms := 800.0
 ## 지연타. 준비 동작은 같고, 무기를 든 채 이만큼 더 기다린다.
 @export_range(0, 1500, 10) var hold_ms := 0.0
-## 무기마다 고정한다. 단검 300ms, 장검 400ms, 대형 망치 550ms.
+## 무기마다 고정한다. 단검 320ms, 장검 400ms, 대형 망치 480ms.
+## 이어서 싸우는 적끼리는 80ms 넘게 차이 나지 않아야 한다. 앞의 박자로 눌러도 Good은 되게 하기 위해서다.
 @export_range(150, 900, 10) var glint_lead_ms := 400.0
 @export_range(60, 400, 10) var swing_ms := 140.0
 @export_range(280, 900, 10) var gap_ms := 320.0

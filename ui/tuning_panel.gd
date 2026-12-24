@@ -6,6 +6,9 @@ signal closed
 signal enemy_chosen(index: int)
 
 const SAVE_PATH := "user://tuning.cfg"
+## 버전 2부터는 기본값과 다른 값만 저장한다. 그래야 data/의 기본값을 고쳤을 때 게임에 반영된다.
+const SAVE_VERSION := 2
+const SAVE_INFO := "저장"
 
 ## 테스트에서는 꺼서 저장된 값이 섞이지 않게 한다.
 static var persist := true
@@ -54,10 +57,12 @@ func save(path := SAVE_PATH) -> void:
 	if not persist:
 		return
 	var file := ConfigFile.new()
+	file.set_value(SAVE_INFO, "version", SAVE_VERSION)
 	for title: String in _sections:
 		var values := _read(_sections[title])
 		for key: StringName in values:
-			file.set_value(title, key, values[key])
+			if not is_equal_approx(values[key], _defaults[title][key]):
+				file.set_value(title, key, values[key])
 	file.save(path)
 
 
@@ -65,13 +70,22 @@ func layout(safe_top: float) -> void:
 	_margin.add_theme_constant_override("margin_top", roundi(safe_top) + 30)
 
 
-func _load() -> void:
+func _load(path := SAVE_PATH) -> void:
 	var file := ConfigFile.new()
-	if not persist or file.load(SAVE_PATH) != OK:
+	if not persist or file.load(path) != OK:
 		return
+	var outdated: bool = file.get_value(SAVE_INFO, "version", 1) < SAVE_VERSION
 	for title: String in _sections:
 		for key: StringName in _defaults[title]:
+			if outdated and _is_difficulty(_sections[title], key):
+				continue
 			_sections[title].set(key, file.get_value(title, key, _defaults[title][key]))
+
+
+## 버전 1은 만지지 않은 값까지 모두 저장해서, 난이도 수치는 옛 기본값인지 직접 바꾼 값인지 알 수 없다.
+## 그래서 새 기본값을 쓴다. 기기마다 다른 입력 지연 보정은 남긴다.
+static func _is_difficulty(resource: Resource, key: StringName) -> bool:
+	return resource is EnemyData or resource is AttackPattern or (resource is CombatTuning and key != &"input_offset_ms")
 
 
 func _reset() -> void:

@@ -10,7 +10,7 @@
 script = ExtResource("1")
 id = &"wraith"
 display_name = "망령 기사"
-posture_max = 30.0
+posture_max = 15.0
 patterns = Array[ExtResource("2")]([ExtResource("4"), ExtResource("5")])
 sheet = ExtResource("3")
 tint = Color(1, 1, 1, 1)
