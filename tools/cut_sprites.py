@@ -83,9 +83,9 @@ def save(rgba: np.ndarray, name: str) -> None:
     Image.fromarray(rgba.round().astype(np.uint8), "RGBA").save(TARGET / name, optimize=True)
 
 
-def cut_pose_sheet(name: str, min_hole: int, min_flat: float, far=44, floors: tuple = (), retouch=None,
+def cut_pose_sheet(folder: str, name: str, min_hole: int, min_flat: float, far=44, floors: tuple = (), retouch=None,
                    overlapping=False) -> None:
-    rgba = key_out(load(f"{name}-pose-sheet.png"), near=14, far=far, min_hole=min_hole, min_flat=min_flat, floors=floors)
+    rgba = key_out(load(f"{folder}/{name}-pose-sheet.png"), near=14, far=far, min_hole=min_hole, min_flat=min_flat, floors=floors)
     if retouch:
         rgba = retouch(rgba)
     rgba, boxes = drop_specks(rgba, keep=20000, reach=2)
@@ -127,7 +127,7 @@ def turn_wraith_sword(rgba: np.ndarray) -> np.ndarray:
 
 def cut_ui() -> None:
     """남색 바탕의 UI 부품. 틀과 바탕의 색이 비슷하므로 바깥 윤곽을 찾아 속을 채운다."""
-    image = load("ui-parts.png")
+    image = load("ui/ui-parts.png")
     rgba = key_out(image, near=7, far=20, min_hole=400, min_flat=0.4)
     for name, (x, y, w, h) in {
             "gauge": (66, 266, 726, 144), "ring": (480, 448, 324, 324), "heart": (296, 888, 180, 180)}.items():
@@ -198,11 +198,11 @@ def bake_shadow(name: str) -> None:
 def main() -> None:
     TARGET.mkdir(parents=True, exist_ok=True)
     # 해골에는 배경과 비슷한 회색이 없어 뼈 사이의 아주 좁은 틈까지 지워도 안전하다.
-    cut_pose_sheet("knight", min_hole=40, min_flat=0.5)
-    cut_pose_sheet("skeleton", min_hole=4, min_flat=0.0)
-    cut_pose_sheet("goblin", min_hole=14, min_flat=0.25)
-    cut_pose_sheet("wraith", min_hole=4, min_flat=0.0, far=34, retouch=turn_wraith_sword, overlapping=True)
-    cut_pose_sheet("ogre", min_hole=14, min_flat=0.3, floors=((590, 690), (1170, 1280)), overlapping=True)
+    cut_pose_sheet("knight", "knight", min_hole=40, min_flat=0.5)
+    cut_pose_sheet("chapter1/monsters", "skeleton", min_hole=4, min_flat=0.0)
+    cut_pose_sheet("chapter1/monsters", "goblin", min_hole=14, min_flat=0.25)
+    cut_pose_sheet("chapter1/monsters", "wraith", min_hole=4, min_flat=0.0, far=34, retouch=turn_wraith_sword, overlapping=True)
+    cut_pose_sheet("chapter1/monsters", "ogre", min_hole=14, min_flat=0.3, floors=((590, 690), (1170, 1280)), overlapping=True)
     cut_ui()
     for name in ["skeleton", "goblin", "wraith", "ogre"]:
         bake_shadow(name)

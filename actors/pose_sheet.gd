@@ -1,7 +1,7 @@
 class_name PoseSheet
 extends Resource
 ## 캐릭터 한 명의 자세 6장이 담긴 그림과 그 위의 기준점.
-## 좌표는 모두 원본 시트(assets/prototype/*-pose-sheet.png)의 픽셀이다.
+## 좌표는 모두 원본 시트(assets/prototype/**/*-pose-sheet.png)의 픽셀이다.
 
 enum Frame { IDLE, WINDUP, HOLD, STRIKE, RECOIL, KNEEL }
 

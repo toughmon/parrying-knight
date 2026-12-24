@@ -1,4 +1,4 @@
-"""assets/prototype의 성문 원화로 게임 시점에 맞는 배경을 만들어 assets/sprites에 저장한다.
+"""assets/prototype/chapter1/background의 성문 원화로 게임 시점에 맞는 배경을 만들어 assets/sprites에 저장한다.
 
 실행: python tools/build_gate.py   (Pillow, numpy, scipy 필요)
 
@@ -14,7 +14,7 @@ from scipy import ndimage
 from scipy.interpolate import PchipInterpolator
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "assets" / "prototype"
+SOURCE = ROOT / "assets" / "prototype" / "chapter1" / "background"
 TARGET = ROOT / "assets" / "sprites"
 WIDTH, HEIGHT = 1152, 2048
 

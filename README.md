@@ -30,6 +30,15 @@ godot --headless --path . -s res://tests/run_tests.gd
 
 `assets/prototype/`의 원본을 바꾸면 아래를 실행해 `assets/sprites/`를 다시 만든다. 원본 폴더는 `.gdignore`로 게임에서 제외된다.
 
+| `assets/prototype/` 아래 | 내용 |
+|---|---|
+| `chapter1/monsters/` | 챕터 1 적의 자세 시트와 무기 |
+| `chapter1/background/` | 챕터 1 배경(무너진 성문) |
+| `knight/` | 기사의 자세 시트와 검 |
+| `fx/`, `ui/` | 모든 챕터가 함께 쓰는 효과와 UI 부품 |
+
+챕터를 추가하면 `chapter2/monsters/`처럼 같은 모양으로 폴더를 만들고, `cut_sprites.py`의 `main()`에 새 적을 적는다.
+
 ```sh
 python tools/cut_sprites.py   # 캐릭터, 그림자, UI. Pillow, numpy, scipy 필요
 python tools/build_gate.py    # 성문 배경
