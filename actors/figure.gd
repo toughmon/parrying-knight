@@ -88,6 +88,7 @@ func set_sheet(new_sheet: PoseSheet) -> void:
 	for sprite: Sprite2D in [_body, _rim]:
 		sprite.texture = sheet.texture
 	(_body.material as ShaderMaterial).set_shader_parameter(&"gain", sheet.brightness)
+	(_rim.material as ShaderMaterial).set_shader_parameter(&"glow", sheet.glow)
 	_shadow.visible = sheet.shadow != null
 	_cast.texture = sheet.shadow
 	_contact.texture = sheet.shadow

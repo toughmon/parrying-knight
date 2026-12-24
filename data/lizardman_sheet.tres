@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="PoseSheet" format=3]
+
+[ext_resource type="Script" path="res://actors/pose_sheet.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/lizardman.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/lizardman_shadow.png" id="3"]
+
+[resource]
+script = ExtResource("1")
+texture = ExtResource("2")
+shadow = ExtResource("3")
+scale = 1.7
+brightness = 1.35
+flip = true
+contact_frame = 3
+contact = Vector2(412, 1240)
+regions = Array[Rect2]([Rect2(41, 17, 492, 628), Rect2(670, 6, 537, 639), Rect2(1290, 9, 554, 638), Rect2(62, 779, 477, 574), Rect2(599, 688, 602, 680), Rect2(1285, 838, 590, 530)])
+feet = PackedVector2Array(325, 628, 970, 622, 1592, 626, 300, 1343, 952, 1350, 1610, 1335)
+blades = Array[PackedVector2Array]([PackedVector2Array(95, 165, 46, 24), PackedVector2Array(960, 70, 1033, 12), PackedVector2Array(1560, 95, 1634, 15), PackedVector2Array(340, 1090, 450, 1300), PackedVector2Array(720, 795, 605, 693), PackedVector2Array(1390, 1255, 1290, 1360)])
+eyes = Array[PackedVector2Array]([PackedVector2Array(287, 127, 328, 126), PackedVector2Array(965, 197, 1011, 201), PackedVector2Array(1560, 277, 1610, 275), PackedVector2Array(334, 894, 383, 893), PackedVector2Array(1033, 839), PackedVector2Array()])

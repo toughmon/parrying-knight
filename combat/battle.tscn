@@ -7,6 +7,10 @@
 [ext_resource type="Resource" path="res://data/goblin.tres" id="goblin"]
 [ext_resource type="Resource" path="res://data/wraith.tres" id="wraith"]
 [ext_resource type="Resource" path="res://data/ogre.tres" id="ogre"]
+[ext_resource type="Resource" path="res://data/orc.tres" id="orc"]
+[ext_resource type="Resource" path="res://data/lizardman.tres" id="lizardman"]
+[ext_resource type="Resource" path="res://data/werewolf.tres" id="werewolf"]
+[ext_resource type="Resource" path="res://data/lamia.tres" id="lamia"]
 [ext_resource type="Resource" path="res://data/feedback_options.tres" id="options"]
 [ext_resource type="Resource" path="res://data/feedback_good.tres" id="good"]
 [ext_resource type="Resource" path="res://data/feedback_perfect.tres" id="perfect"]
@@ -24,7 +28,7 @@
 [node name="Battle" type="Node2D"]
 script = ExtResource("battle")
 tuning = ExtResource("tuning")
-enemies = Array[ExtResource("enemy_data")]([ExtResource("skeleton"), ExtResource("goblin"), ExtResource("wraith"), ExtResource("ogre")])
+enemies = Array[ExtResource("enemy_data")]([ExtResource("skeleton"), ExtResource("goblin"), ExtResource("wraith"), ExtResource("ogre"), ExtResource("orc"), ExtResource("lizardman"), ExtResource("werewolf"), ExtResource("lamia")])
 options = ExtResource("options")
 good = ExtResource("good")
 perfect = ExtResource("perfect")

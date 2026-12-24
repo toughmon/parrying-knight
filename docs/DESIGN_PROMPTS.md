@@ -185,7 +185,7 @@ Mobile game app icon, extreme close-up of a broken longsword blade blocking a hu
 | 4 용의 용광로 | `A vast abandoned forge built inside a dragon skeleton, seen straight on, giant ribs arching on both sides, cold dark furnaces, an unlit stone beacon inside the dragon skull at the top.` | `Game boss sprite of a huge armored forge knight facing the viewer, full body, low camera angle, thick blackened plate armor like an iron furnace, narrow grated visor, cooled dark lava crust over the shoulders.` |
 | 5 검은 왕좌 | `A black throne hall seen straight on, endless pillars on both sides, torn royal banners, an empty broken throne on high stairs, an unlit stone beacon above it at the top.` | `Game boss sprite of a shadow knight facing the viewer, full body, low camera angle, the same dented round helm and short torn cape as the hero knight but pitch black and much larger, edges of the armor sharp and jagged.` |
 
-보스마다 `gripping a hammer handle`은 실제 무기에 맞게 바꾼다. 늑대왕은 맨손 발톱이므로 `claws open`으로 쓴다.
+보스마다 `gripping a hammer handle`은 실제 무기에 맞게 바꾼다. 챕터 2의 보스는 라미아로 바뀌어 표의 늑대왕 문장은 쓰지 않았다. 늑대왕은 맨손 발톱이므로 `claws open`으로 쓴다.
 
 ## 8. 고르는 기준
 

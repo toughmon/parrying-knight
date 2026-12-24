@@ -16,6 +16,8 @@ const SHADOW_SHRINK := 4.0
 @export var scale := 1.8
 ## 빛을 받을 때의 밝기. 원화의 밝기 차이를 맞춘다.
 @export var brightness := 1.6
+## 보라색 불꽃처럼 어둠 속에서도 스스로 빛나는 정도.
+@export var glow := 0.0
 ## 좌우를 뒤집어 그린다. 적과 기사의 칼이 X자로 맞물리게 할 때 쓴다.
 @export var flip := false
 ## 무기가 맞부딪히는 순간의 자세와, 그 그림에서 접점이 되는 칼날 위의 점.

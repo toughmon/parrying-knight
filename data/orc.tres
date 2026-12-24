@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" format=3]
+
+[ext_resource type="Script" path="res://combat/enemy_data.gd" id="1"]
+[ext_resource type="Script" path="res://combat/attack_pattern.gd" id="2"]
+[ext_resource type="Resource" path="res://data/orc_sheet.tres" id="3"]
+[ext_resource type="Resource" path="res://data/orc_strike.tres" id="4"]
+[ext_resource type="Resource" path="res://data/orc_double.tres" id="5"]
+
+[resource]
+script = ExtResource("1")
+id = &"orc"
+display_name = "오크 전사"
+posture_max = 12.0
+patterns = Array[ExtResource("2")]([ExtResource("4"), ExtResource("5")])
+sheet = ExtResource("3")
+tint = Color(1, 1, 1, 1)
+eye_color = Color(0.9, 0.95, 0.8, 1)
+weapon_pitch = 0.85

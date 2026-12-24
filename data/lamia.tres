@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="EnemyData" format=3]
+
+[ext_resource type="Script" path="res://combat/enemy_data.gd" id="1"]
+[ext_resource type="Script" path="res://combat/attack_pattern.gd" id="2"]
+[ext_resource type="Resource" path="res://data/lamia_sheet.tres" id="3"]
+[ext_resource type="Resource" path="res://data/lamia_double.tres" id="4"]
+[ext_resource type="Resource" path="res://data/lamia_delay.tres" id="5"]
+[ext_resource type="Resource" path="res://data/lamia_enraged.tres" id="6"]
+
+[resource]
+script = ExtResource("1")
+id = &"lamia"
+display_name = "라미아"
+posture_max = 18.0
+patterns = Array[ExtResource("2")]([ExtResource("4"), ExtResource("5")])
+sheet = ExtResource("3")
+tint = Color(1, 1, 1, 1)
+eye_color = Color(1, 0.72, 0.4, 1)
+weapon_pitch = 1.05
+next_phase = ExtResource("6")

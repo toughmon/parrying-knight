@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="PoseSheet" format=3]
+
+[ext_resource type="Script" path="res://actors/pose_sheet.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/lamia_enraged.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/lamia_enraged_shadow.png" id="3"]
+
+[resource]
+script = ExtResource("1")
+texture = ExtResource("2")
+shadow = ExtResource("3")
+scale = 1.75
+brightness = 1.5
+flip = true
+glow = 0.8
+contact_frame = 3
+contact = Vector2(337, 1153)
+regions = Array[Rect2]([Rect2(14, 93, 610, 563), Rect2(700, 0, 552, 669), Rect2(1290, 0, 594, 664), Rect2(25, 676, 587, 597), Rect2(611, 675, 707, 598), Rect2(1334, 770, 574, 508)])
+feet = PackedVector2Array(300, 647, 930, 652, 1560, 652, 245, 1245, 930, 1255, 1590, 1245)
+blades = Array[PackedVector2Array]([PackedVector2Array(125, 415, 22, 495, 485, 405, 590, 490), PackedVector2Array(820, 125, 716, 213, 1110, 115, 1200, 212), PackedVector2Array(1380, 280, 1297, 408, 1775, 290, 1878, 415), PackedVector2Array(310, 1120, 430, 1266, 395, 1105, 543, 1215), PackedVector2Array(735, 1000, 618, 1086, 1205, 980, 1312, 1052), PackedVector2Array(1440, 1095, 1338, 1218, 1735, 1120, 1785, 1265)])
+eyes = Array[PackedVector2Array]([PackedVector2Array(302, 160, 331, 162), PackedVector2Array(931, 179, 960, 179), PackedVector2Array(1549, 261, 1586, 261), PackedVector2Array(277, 843, 314, 845), PackedVector2Array(949, 760), PackedVector2Array()])

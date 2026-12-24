@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="EnemyData" format=3]
+
+[ext_resource type="Script" path="res://combat/enemy_data.gd" id="1"]
+[ext_resource type="Script" path="res://combat/attack_pattern.gd" id="2"]
+[ext_resource type="Resource" path="res://data/werewolf_sheet.tres" id="3"]
+[ext_resource type="Resource" path="res://data/werewolf_double.tres" id="4"]
+[ext_resource type="Resource" path="res://data/werewolf_offbeat.tres" id="5"]
+[ext_resource type="Resource" path="res://data/werewolf_feint.tres" id="6"]
+
+[resource]
+script = ExtResource("1")
+id = &"werewolf"
+display_name = "늑대인간"
+posture_max = 15.0
+patterns = Array[ExtResource("2")]([ExtResource("4"), ExtResource("5"), ExtResource("6")])
+sheet = ExtResource("3")
+tint = Color(1, 1, 1, 1)
+eye_color = Color(0.85, 0.92, 1, 1)
+weapon_pitch = 1.15

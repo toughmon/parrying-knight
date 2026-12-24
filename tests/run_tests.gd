@@ -9,6 +9,8 @@ const FRAME := 1.0 / 60.0
 ## skill_ms는 그 챕터를 하는 사람의 탭 오차(표준편차)다. 80은 실제 기록(해골 8판 5승, 고블린 10판 4승, 망령 5판 0승)에 맞춘 값이다.
 const CHAPTERS: Array[Dictionary] = [
 	{skill_ms = 80.0, enemies = ["skeleton", "goblin", "wraith", "ogre"]},
+	# 아직 챕터 2를 해 본 기록이 없다. 챕터 1을 마치며 조금 늘었다고 가정한 값이다.
+	{skill_ms = 75.0, enemies = ["orc", "lizardman", "werewolf", "lamia"]},
 ]
 ## 난이도 곡선의 목표. docs/GDD.md 6.1을 따른다.
 const OPENER_RATE := 0.8
@@ -45,10 +47,12 @@ func _run() -> void:
 	_test_glints()
 	_test_delay_keeps_windup()
 	_test_feint()
+	_test_offbeat()
 	_test_counter()
 	_test_combo_display()
 	_test_boss_phases()
 	_test_boss_finale()
+	_test_boss_changes_look()
 	_test_defeat_and_retry()
 	_test_records()
 	_test_saved_tuning()
@@ -327,6 +331,9 @@ func _test_glints() -> void:
 		"res://data/goblin_strike.tres": [-320.0], "res://data/goblin_double.tres": [-320.0, -210.0],
 		"res://data/ogre_strike.tres": [-480.0], "res://data/ogre_delay.tres": [-480.0], "res://data/ogre_feint.tres": [-480.0],
 		"res://data/ogre_triple.tres": [-480.0, -370.0, -260.0], "res://data/ogre_flurry.tres": [-480.0, -403.0, -326.0, -249.0, -172.0, -96.0],
+		"res://data/orc_double.tres": [-440.0, -330.0], "res://data/lamia_feint.tres": [-400.0, -290.0],
+		# 엇박은 섬광도 엇박이다.
+		"res://data/lizardman_offbeat.tres": [-400.0, -297.0, -80.0],
 	}
 	for path: String in expected:
 		var times := _glint_times(path)
@@ -363,6 +370,22 @@ func _test_feint() -> void:
 	_check(verdicts[-1].fooled and battle.stats.whiffs == 1, "페인트에 누르면 속은 것으로 알려야 한다")
 	_advance_and_tap(battle, 0.0)
 	_check(battle.stats.perfects == 2, "속은 뒤에도 경직이 풀려 진짜 공격을 막을 수 있어야 한다")
+	battle.free()
+
+
+func _test_offbeat() -> void:
+	var battle := _battle_with("res://data/lizardman_offbeat.tres", 5)
+	_wait_attack(battle)
+	var runner := battle.duel.runner
+	var gap := runner.pattern.gap_ms
+	_check(runner.contacts[1] - runner.contacts[0] == gap and runner.contacts[2] - runner.contacts[1] == gap + runner.pattern.gap_shift_ms, "엇박은 둘째 간격만 더 길어야 한다")
+	_advance_and_tap(battle, 0.0)
+	_advance_and_tap(battle, 0.0)
+	_advance_to(battle, runner.contacts[1] + gap)
+	battle.tap()
+	_check(battle.stats.whiffs == 1, "고른 박자로 누르면 헛쳐야 한다")
+	_advance_and_tap(battle, 0.0)
+	_check(battle.stats.perfects == 3 and battle.stats.hits == 0, "헛친 뒤에도 경직이 풀려 마지막 타격을 막을 수 있어야 한다")
 	battle.free()
 
 
@@ -445,6 +468,26 @@ func _test_boss_finale() -> void:
 	_check(boss.finale.kinds.size() >= 6, "난전은 6연타 이상이어야 한다")
 	var delay: AttackPattern = load("res://data/ogre_delay.tres")
 	_check(delay.windup_ms == load("res://data/ogre_strike.tres").windup_ms and delay.hold_ms >= 300.0, "오우거의 지연타도 준비 동작은 정타와 같아야 한다")
+
+
+## 라미아는 2단계 그림이 따로 있다.
+func _test_boss_changes_look() -> void:
+	var battle := _new_battle(7)
+	var first := battle.duel.enemy
+	_check(first.sheet != first.next_phase.sheet, "라미아의 2단계는 그림이 달라야 한다")
+	battle.duel.posture = 3.0
+	_advance_and_tap(battle, 0.0)
+	var broken_at := battle.clock.now_ms()
+	_advance_to(battle, broken_at + 600.0)
+	battle._process(0.0)
+	_check(battle._enemy.sheet == first.sheet, "무릎을 꿇을 때는 아직 1단계 모습이어야 한다")
+	_advance_to(battle, broken_at + Enemy.BREAK_MS + 100.0)
+	battle._process(0.0)
+	_check(battle._enemy.sheet == first.next_phase.sheet and battle._enemy._body.texture == first.next_phase.sheet.texture, "일어날 때 2단계 그림으로 바뀌어야 한다")
+	_advance_and_tap(battle, 0.0)
+	battle._process(0.0)
+	_check(battle._enemy._place(battle._enemy._view, battle._enemy.sheet.contact).length() < 0.5, "2단계에서도 칼날이 접점에 있어야 한다")
+	battle.free()
 
 
 func _test_defeat_and_retry() -> void:
@@ -532,7 +575,7 @@ func _test_masher_bot() -> void:
 		_check(chapter < 0.01, "연타 봇이 챕터 %d를 내리 이길 확률이 1%% 미만이어야 한다" % (i + 1))
 
 
-## 사람처럼 틀리는 봇. 페인트와 지연타에 가끔 속고, 가끔은 앞의 적에게서 익힌 박자로 누른다.
+## 사람처럼 틀리는 봇. 페인트와 지연타와 엇박에 가끔 속고, 가끔은 앞의 적에게서 익힌 박자로 누른다.
 func _player_bot(skill_ms: float, old_lead_ms: float) -> Callable:
 	const FOOLED := 0.3
 	const OLD_RHYTHM := 0.1
@@ -548,6 +591,8 @@ func _player_bot(skill_ms: float, old_lead_ms: float) -> Callable:
 					if runner.pattern.kinds[hit] == AttackPattern.Kind.STRIKE:
 						plan.taps.append(runner.contacts[hit] + slip + randfn(0.0, skill_ms))
 						slip = 0.0
+						if runner.pattern.gap_shift_ms > 0.0 and hit > 0 and hit % 2 == 0 and randf() < FOOLED:
+							plan.taps.append(runner.contacts[hit] - runner.pattern.gap_shift_ms + randfn(0.0, skill_ms))
 					elif randf() < FOOLED:
 						plan.taps.append(runner.contacts[hit] + randfn(0.0, skill_ms))
 				if runner.pattern.hold_ms > 0.0 and randf() < FOOLED:

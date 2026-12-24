@@ -2,7 +2,7 @@
 
 적의 공격이 닿는 순간 탭해서 막아 내는 세로화면 원버튼 게임. Godot 4.7.2, GDScript.
 
-현재 단계는 **M1 깊이**다. 해골 병사, 고블린 쌍검꾼, 망령 기사, 2단계 보스 성문지기 오우거와 차례로 싸운다. 기획은 [docs/GDD.md](docs/GDD.md), 아트 프롬프트는 [docs/DESIGN_PROMPTS.md](docs/DESIGN_PROMPTS.md), 효과음 출처는 [assets/audio/CREDITS.md](assets/audio/CREDITS.md)에 있다.
+현재 단계는 **M1 깊이**다. 챕터 1의 해골 병사, 고블린 쌍검꾼, 망령 기사, 보스 성문지기 오우거를 이기면 챕터 2의 오크 전사, 리자드맨 창병, 늑대인간, 보스 라미아가 이어서 나온다. 기획은 [docs/GDD.md](docs/GDD.md), 아트 프롬프트는 [docs/DESIGN_PROMPTS.md](docs/DESIGN_PROMPTS.md), 효과음 출처는 [assets/audio/CREDITS.md](assets/audio/CREDITS.md)에 있다.
 
 ## 실행
 
@@ -34,10 +34,11 @@ godot --headless --path . -s res://tests/run_tests.gd
 |---|---|
 | `chapter1/monsters/` | 챕터 1 적의 자세 시트와 무기 |
 | `chapter1/background/` | 챕터 1 배경(무너진 성문) |
+| `chapter2/monsters/` | 챕터 2 적의 자세 시트. 라미아는 단계마다 하나씩 |
 | `knight/` | 기사의 자세 시트와 검 |
 | `fx/`, `ui/` | 모든 챕터가 함께 쓰는 효과와 UI 부품 |
 
-챕터를 추가하면 `chapter2/monsters/`처럼 같은 모양으로 폴더를 만들고, `cut_sprites.py`의 `main()`에 새 적을 적는다.
+챕터를 추가하면 `chapter3/monsters/`처럼 같은 모양으로 폴더를 만들고, `cut_sprites.py`의 `main()`에 새 적을 적는다.
 
 ```sh
 python tools/cut_sprites.py   # 캐릭터, 그림자, UI. Pillow, numpy, scipy 필요

@@ -7,6 +7,8 @@ uniform float width = 2.4;
 uniform float foot_y = 1.0;
 // 그림을 좌우로 뒤집었으면 -1. 달빛의 방향은 뒤집히지 않는다.
 uniform float side = 1.0;
+// 밝은 보라색 불꽃이 스스로 빛나는 정도. 0이면 윤곽선만 그린다.
+uniform float glow = 0.0;
 
 void fragment() {
 	vec4 paint = texture(TEXTURE, UV);
@@ -29,5 +31,8 @@ void fragment() {
 	float grain = 0.6 + 1.6 * dot(paint.rgb, vec3(0.3, 0.4, 0.3));
 	float up = (foot_y - UV.y) / (TEXTURE_PIXEL_SIZE.y * 600.0);
 	float grounded = mix(0.12, 1.0, smoothstep(-0.02, 0.3, up));
-	COLOR = vec4(rim_color.rgb, rim_color.a * COLOR.a * min(stroke * moonlit * grain, 1.0) * grounded);
+	float rim = rim_color.a * COLOR.a * min(stroke * moonlit * grain, 1.0) * grounded;
+	float flame = glow * COLOR.a * smoothstep(0.45, 0.85, paint.b) * smoothstep(0.1, 0.3, paint.b - paint.g);
+	float cover = flame + rim * (1.0 - flame);
+	COLOR = vec4((paint.rgb * flame + rim_color.rgb * rim * (1.0 - flame)) / max(cover, 0.0001), cover);
 }

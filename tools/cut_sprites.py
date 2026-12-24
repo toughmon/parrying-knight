@@ -28,13 +28,14 @@ def key_out(image: np.ndarray, near: float, far: float, min_hole: int, min_flat:
     """배경색과의 거리로 투명도를 정한다. 몸 안쪽의 비슷한 색은 작은 조각이면 남긴다.
 
     floors는 바닥 그림자가 그려진 줄의 범위다. 그 안의 색 없는 회색도 배경으로 본다.
+    그림자에 푸른 기가 돌면 세 번째 값으로 회색으로 볼 색의 폭을 넓힌다.
     """
     border = np.concatenate([image[:6].reshape(-1, 3), image[-6:].reshape(-1, 3)])
     background = np.median(border, axis=0)
     distance = np.abs(image - background).max(axis=2)
-    for top, bottom in floors:
+    for top, bottom, *tint in floors:
         band = image[top:bottom]
-        gray = (band.max(axis=2) - band.min(axis=2) < 15.0) & (band.mean(axis=2) > 82.0)
+        gray = (band.max(axis=2) - band.min(axis=2) < (tint[0] if tint else 15.0)) & (band.mean(axis=2) > 82.0)
         # 돌이나 장화 안의 작은 회색 점은 그림자가 아니다.
         distance[top:bottom][ndimage.binary_opening(gray, iterations=2)] = 0.0
     labels, count = ndimage.label(distance < far)
@@ -125,6 +126,12 @@ def turn_wraith_sword(rgba: np.ndarray) -> np.ndarray:
     return np.dstack([color, total * 255.0])
 
 
+def fade_lamia_flame(rgba: np.ndarray) -> np.ndarray:
+    """베기 자세의 불꽃 끝을 흐려, 옆 칸의 튕김 자세에서 뻗어 나온 칼끝과 영역이 겹치지 않게 한다."""
+    rgba[676:1060, 585:640, 3] *= np.clip((611.0 - np.arange(585, 640)) / 26.0, 0.0, 1.0)
+    return rgba
+
+
 def cut_ui() -> None:
     """남색 바탕의 UI 부품. 틀과 바탕의 색이 비슷하므로 바깥 윤곽을 찾아 속을 채운다."""
     image = load("ui/ui-parts.png")
@@ -166,7 +173,7 @@ def bake_shadow(name: str) -> None:
     for i, ((x, y, w, h), (fx, fy)) in enumerate(zip(regions, feet)):
         cell = np.zeros((cell_h, cell_w), np.float32)
         left, top = int(x - fx + foot_x), int(y - fy + foot_y)
-        part = alpha[int(y):int(y + h), int(x):int(x + w)][:cell_h - top]
+        part = alpha[int(y):int(y + h), int(x):int(x + w)][:cell_h - top, :cell_w - left]
         cell[top:top + part.shape[0], left:left + part.shape[1]] = part
         small = cell.reshape(cell_h // 4, 4, cell_w // 4, 4).mean(axis=(1, 3))
         above = np.clip((foot_y / 4 - np.arange(cell_h // 4)) / (foot_y / 4), 0.0, 1.0)[:, None]
@@ -203,8 +210,17 @@ def main() -> None:
     cut_pose_sheet("chapter1/monsters", "goblin", min_hole=14, min_flat=0.25)
     cut_pose_sheet("chapter1/monsters", "wraith", min_hole=4, min_flat=0.0, far=34, retouch=turn_wraith_sword, overlapping=True)
     cut_pose_sheet("chapter1/monsters", "ogre", min_hole=14, min_flat=0.3, floors=((590, 690), (1170, 1280)), overlapping=True)
+    cut_pose_sheet("chapter2/monsters", "orc", min_hole=14, min_flat=0.25, overlapping=True)
+    cut_pose_sheet("chapter2/monsters", "lizardman", min_hole=14, min_flat=0.25, floors=((590, 645, 36), (1205, 1270, 36)),
+                   overlapping=True)
+    # 갈기의 회색이 배경과 비슷하므로 거의 배경색인 곳만 지운다.
+    cut_pose_sheet("chapter2/monsters", "werewolf", min_hole=14, min_flat=0.5, floors=((585, 670), (1180, 1280, 30)),
+                   overlapping=True)
+    cut_pose_sheet("chapter2/monsters", "lamia", min_hole=14, min_flat=0.25, floors=((625, 670, 36), (1185, 1240, 36)))
+    cut_pose_sheet("chapter2/monsters", "lamia_enraged", min_hole=8, min_flat=0.1, floors=((622, 662, 36), (1205, 1262, 36)),
+                   retouch=fade_lamia_flame)
     cut_ui()
-    for name in ["skeleton", "goblin", "wraith", "ogre"]:
+    for name in ["skeleton", "goblin", "wraith", "ogre", "orc", "lizardman", "werewolf", "lamia", "lamia_enraged"]:
         bake_shadow(name)
 
 

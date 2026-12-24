@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="PoseSheet" format=3]
+
+[ext_resource type="Script" path="res://actors/pose_sheet.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/werewolf.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/werewolf_shadow.png" id="3"]
+
+[resource]
+script = ExtResource("1")
+texture = ExtResource("2")
+shadow = ExtResource("3")
+scale = 1.7
+brightness = 1.55
+flip = true
+contact_frame = 3
+contact = Vector2(380, 1245)
+regions = Array[Rect2]([Rect2(27, 74, 551, 580), Rect2(654, 25, 576, 625), Rect2(1279, 40, 615, 620), Rect2(16, 769, 570, 595), Rect2(651, 747, 625, 621), Rect2(1286, 921, 623, 440)])
+feet = PackedVector2Array(312, 634, 952, 630, 1565, 640, 295, 1345, 935, 1350, 1590, 1325)
+blades = Array[PackedVector2Array]([PackedVector2Array(95, 440, 75, 530), PackedVector2Array(715, 125, 688, 185), PackedVector2Array(1345, 175, 1318, 240), PackedVector2Array(340, 1165, 390, 1255), PackedVector2Array(715, 1015, 662, 1015), PackedVector2Array(1560, 1280, 1580, 1355)])
+eyes = Array[PackedVector2Array]([PackedVector2Array(240, 247, 280, 246), PackedVector2Array(888, 206, 928, 209), PackedVector2Array(1556, 247, 1602, 252), PackedVector2Array(321, 939, 362, 941), PackedVector2Array(980, 784), PackedVector2Array()])

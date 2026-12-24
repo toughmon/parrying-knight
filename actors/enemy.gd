@@ -58,10 +58,7 @@ func _ready() -> void:
 
 
 func setup(data: EnemyData) -> void:
-	_data = data
-	set_sheet(data.sheet)
-	_ground = Vector2(0, _contact_view(0.0, LUNGE).foot.y - STEP)
-	_pivot.modulate = data.tint
+	_dress(data)
 	_rise_ms = -INF
 	_next_data = null
 	_hits.clear()
@@ -73,6 +70,14 @@ func setup(data: EnemyData) -> void:
 	_pivot.visible = true
 	_cleave.visible = false
 	_shadow_fade = 1.0
+
+
+## 이 단계의 그림으로 갈아입는다.
+func _dress(data: EnemyData) -> void:
+	_data = data
+	set_sheet(data.sheet)
+	_ground = Vector2(0, _contact_view(0.0, LUNGE).foot.y - STEP)
+	_pivot.modulate = data.tint
 
 
 func begin_attack(runner: AttackRunner) -> void:
@@ -130,9 +135,8 @@ func die() -> void:
 func tick(now_ms: float, dt: float) -> void:
 	_now = now_ms
 	if _next_data and now_ms >= _rise_ms:
-		_data = _next_data
+		_dress(_next_data)
 		_next_data = null
-		_pivot.modulate = _data.tint
 		_kneel_ms = INF
 		_hits.clear()
 		_glints.clear()
