@@ -1,4 +1,4 @@
-"""assets/prototype/chapter2/background의 숲 원화로 게임 배경 두 장을 만들어 assets/sprites에 저장한다.
+"""assets/prototype/chapter3/background의 숲 원화로 게임 배경 두 장을 만들어 assets/sprites에 저장한다.
 
 실행: python tools/build_forest.py   (Pillow, numpy, scipy 필요)
 
@@ -56,7 +56,7 @@ def flame() -> np.ndarray:
 
 
 def main() -> None:
-    forest = sample(load("chapter2/background/forest-beacon-off.png"), PchipInterpolator(ROWS_TO, ROWS_FROM)(np.arange(HEIGHT)), np.arange(WIDTH))
+    forest = sample(load("chapter3/background/forest-beacon-off.png"), PchipInterpolator(ROWS_TO, ROWS_FROM)(np.arange(HEIGHT)), np.arange(WIDTH))
     y = np.arange(HEIGHT, dtype=np.float32)[:, None]
     x = np.arange(WIDTH, dtype=np.float32)[None, :]
     ground = smoothstep(930.0, 1120.0, y)

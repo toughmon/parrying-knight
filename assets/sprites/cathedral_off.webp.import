@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cat72ewo6fwnx"
-path="res://.godot/imported/forest_on.webp-cc3ab962fd8de15d9d5f0ebfd53f530d.ctex"
+uid="uid://caf20g3dxnrpt"
+path="res://.godot/imported/cathedral_off.webp-12e202b901987d65ada3f800e10d662b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/forest_on.webp"
-dest_files=["res://.godot/imported/forest_on.webp-cc3ab962fd8de15d9d5f0ebfd53f530d.ctex"]
+source_file="res://assets/sprites/cathedral_off.webp"
+dest_files=["res://.godot/imported/cathedral_off.webp-12e202b901987d65ada3f800e10d662b.ctex"]
 
 [params]
 

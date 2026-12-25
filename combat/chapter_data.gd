@@ -8,6 +8,6 @@ extends Resource
 ## 봉화가 꺼진 배경과 켜진 배경. 크기가 같아야 한다.
 @export var dark: Texture2D
 @export var lit: Texture2D
-## 그림 위에서 봉화의 위치와, 불꽃이 일렁이는 영역(픽셀).
+## 그림 위에서 봉화의 위치와, 켜진 그림에서 불꽃이나 물에 비친 빛이 일렁이는 영역(픽셀).
 @export var beacon := Vector2.ZERO
 @export var flame := Rect2()

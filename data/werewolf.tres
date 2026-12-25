@@ -6,7 +6,7 @@
 [ext_resource type="Resource" path="res://data/werewolf_double.tres" id="4"]
 [ext_resource type="Resource" path="res://data/werewolf_offbeat.tres" id="5"]
 [ext_resource type="Resource" path="res://data/werewolf_feint.tres" id="6"]
-[ext_resource type="Resource" path="res://data/chapter_forest.tres" id="chapter"]
+[ext_resource type="Resource" path="res://data/chapter_cathedral.tres" id="chapter"]
 
 [resource]
 script = ExtResource("1")

@@ -35,7 +35,8 @@ godot --headless --path . -s res://tests/run_tests.gd
 | `chapter1/monsters/` | 챕터 1 적의 자세 시트와 무기 |
 | `chapter1/background/` | 챕터 1 배경(무너진 성문) |
 | `chapter2/monsters/` | 챕터 2 적의 자세 시트. 라미아는 단계마다 하나씩 |
-| `chapter2/background/` | 챕터 2 배경(잿빛 숲). 봉화가 꺼진 그림만 있다 |
+| `chapter2/background/` | 챕터 2 배경(가라앉은 성당). 봉화가 꺼진 그림만 있다 |
+| `chapter3/background/` | 챕터 3에 쓸 배경(잿빛 숲). 아직 게임에 넣지 않았다 |
 | `knight/` | 기사의 자세 시트와 검 |
 | `fx/`, `ui/` | 모든 챕터가 함께 쓰는 효과와 UI 부품 |
 
@@ -44,7 +45,8 @@ godot --headless --path . -s res://tests/run_tests.gd
 ```sh
 python tools/cut_sprites.py   # 캐릭터, 그림자, UI. Pillow, numpy, scipy 필요
 python tools/build_gate.py    # 챕터 1 성문 배경
-python tools/build_forest.py  # 챕터 2 숲 배경. 켜진 봉화는 챕터 1의 불꽃으로 만든다
+python tools/build_cathedral.py  # 챕터 2 성당 배경. 켜진 모습은 장미창과 물빛을 금빛으로 바꿔 만든다
+python tools/build_forest.py  # 챕터 3 숲 배경. 켜진 봉화는 챕터 1의 불꽃으로 만든다
 ```
 
 자세의 위치가 달라졌다면 출력된 영역과 칼날·눈·접점 좌표를 `data/*_sheet.tres`에 옮기고 `cut_sprites.py`를 한 번 더 실행한다. 발밑 그림자를 그 좌표로 만들기 때문이다.
