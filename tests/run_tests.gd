@@ -10,8 +10,9 @@ const FRAME := 1.0 / 60.0
 ## skill_ms는 그 챕터를 하는 사람의 탭 오차(표준편차)다. 80은 실제 기록(해골 8판 5승, 고블린 10판 4승, 망령 5판 0승)에 맞춘 값이다.
 const CHAPTERS: Array[Dictionary] = [
 	{skill_ms = 80.0, enemies = ["skeleton", "goblin", "wraith", "ogre"]},
-	# 아직 챕터 2를 해 본 기록이 없다. 챕터 1을 마치며 조금 늘었다고 가정한 값이다.
-	{skill_ms = 75.0, enemies = ["orc", "lizardman", "werewolf", "lamia"]},
+	# 75는 챕터 1을 마치며 조금 늘었다고 가정한 값이다. boss_skill_ms는 보스를 재는 오차로, 실제 기록에 맞췄다
+	# (오크 1판 1승, 리자드맨 3판 1승, 늑대인간 6판 2승, 라미아 9판 0승). 앞의 세 적은 아직 기록에 맞추지 않았다.
+	{skill_ms = 75.0, boss_skill_ms = 90.0, enemies = ["orc", "lizardman", "werewolf", "lamia"]},
 ]
 ## 난이도 곡선의 목표. docs/GDD.md 6.1을 따른다.
 const OPENER_RATE := 0.8
@@ -1153,6 +1154,11 @@ func _test_difficulty_curve() -> void:
 			if rates.is_empty() and i > 0:
 				var relief := _clear_rate(enemy, 2000, _player_bot(last_skill, old_lead))
 				_check(relief >= last_boss_rate + RELIEF, "%s: 앞 챕터의 보스(%.0f%%)보다 훨씬 쉬워야 한다: %.0f%%" % [enemy.display_name, last_boss_rate * 100.0, relief * 100.0])
+			if enemy == enemies[-1] and CHAPTERS[i].has("boss_skill_ms"):
+				# 바로 앞의 적과도 같은 실력으로 견준다.
+				skill = CHAPTERS[i].boss_skill_ms
+				rates[-1] = _clear_rate(enemies[-2], 2000, _player_bot(skill, enemies[-3].patterns[0].glint_lead_ms))
+				print("챕터 %d 오차 %.0fms · %s: 승률 %.0f%%" % [i + 1, skill, enemies[-2].display_name, rates[-1] * 100.0])
 			rates.append(_clear_rate(enemy, 2000, _player_bot(skill, old_lead)))
 			print("챕터 %d 플레이어 봇 · %s: 승률 %.0f%%" % [i + 1, enemy.display_name, rates[-1] * 100.0])
 			old_lead = lead
@@ -1176,7 +1182,8 @@ func _test_fighter_balance() -> void:
 		var mashed := {}
 		for enemy in _chapter_enemies(chapter):
 			var lead := enemy.patterns[0].glint_lead_ms
-			var bot := _player_bot(chapter.skill_ms, lead if old_lead == 0.0 else old_lead)
+			var skill: float = chapter.get("boss_skill_ms", chapter.skill_ms) if enemy.id == chapter.enemies[-1] else chapter.skill_ms
+			var bot := _player_bot(skill, lead if old_lead == 0.0 else old_lead)
 			var knight := _clear_rate(enemy, 1000, bot)
 			for fighter in others:
 				var rate := _clear_rate(enemy, 1000, bot, fighter)
