@@ -9,6 +9,7 @@ id = &"rogue"
 display_name = "도적"
 style = "한 번은 가볍다. Perfect 두 번이면 반격"
 sheet = ExtResource("2")
+stars = 8
 perfect_damage = 2.0
 counter_every = 2
 counter_damage = 4.0

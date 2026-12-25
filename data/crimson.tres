@@ -9,5 +9,6 @@ id = &"crimson"
 display_name = "진홍 기사"
 style = "Good은 통하지 않는다. Perfect 세 번이면 반격"
 sheet = ExtResource("2")
+stars = 16
 good_damage = 0.0
 counter_every = 3

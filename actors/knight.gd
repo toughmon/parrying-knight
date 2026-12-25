@@ -35,6 +35,14 @@ func reset() -> void:
 	_action = Action.IDLE
 
 
+## 원점에 발을 딛고 서 있는 모습. 합류하는 장면에 쓴다.
+func stand(now_ms: float, stretch: Vector2) -> void:
+	var view := _idle(now_ms)
+	view.foot = Vector2.ZERO
+	view.stretch *= stretch
+	_show(view)
+
+
 func parry(now_ms: float, hitstop_ms: float, counter: bool) -> void:
 	_start(Action.PARRY, now_ms)
 	_hitstop_ms = hitstop_ms

@@ -4,6 +4,8 @@ extends CanvasLayer
 
 signal tune_pressed
 signal menu_pressed
+## 이긴 뒤 결과 화면에 별이 하나 박힐 때마다.
+signal star_lit(order: int)
 
 const GAUGE := preload("res://assets/sprites/ui_gauge.png")
 const RING := preload("res://assets/sprites/ui_ring.png")
@@ -31,6 +33,7 @@ var _resonance := label(92, GOLD)
 var _resonance_caption := label(34, PALE)
 var _prompt := label(58, GOLD)
 var _result := label(50, PALE)
+var _card := VictoryCard.new()
 var _tune := corner_button("조절")
 var _menu := corner_button("메인")
 
@@ -52,6 +55,7 @@ var _time := 0.0
 var _judgement_tween: Tween
 var _combo_tween: Tween
 var _result_center := Vector2.ZERO
+var _prompt_rest := Rect2()
 
 
 func _ready() -> void:
@@ -59,11 +63,8 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 	_resonance_caption.text = "공명"
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(0.02, 0.027, 0.05, 0.72)
-	panel.set_corner_radius_all(18)
-	panel.set_content_margin_all(44)
-	_result.add_theme_stylebox_override("normal", panel)
+	_result.add_theme_stylebox_override("normal", card_style())
+	_card.star_lit.connect(star_lit.emit)
 	_tune.pressed.connect(tune_pressed.emit)
 	_menu.pressed.connect(menu_pressed.emit)
 	_bar.draw.connect(_draw_bar)
@@ -72,8 +73,17 @@ func _ready() -> void:
 	_combo.draw.connect(_draw_combo)
 	for control: Control in [_bar, _hearts, _ring, _combo]:
 		control.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for control: Control in [_bar, _name, _hearts, _ring, _judgement, _combo, _resonance, _resonance_caption, _prompt, _result, _tune, _menu]:
+	for control: Control in [_bar, _name, _hearts, _ring, _judgement, _combo, _resonance, _resonance_caption, _result, _card, _prompt, _tune, _menu]:
 		_root.add_child(control)
+
+
+## 결과 화면의 어두운 판.
+static func card_style() -> StyleBoxFlat:
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color(0.02, 0.027, 0.05, 0.78)
+	panel.set_corner_radius_all(18)
+	panel.set_content_margin_all(44)
+	return panel
 
 
 static func label(font_size: int, color: Color) -> Label:
@@ -105,13 +115,22 @@ func layout(size: Vector2, contact_y: float, safe_top: float) -> void:
 	place(_judgement, Rect2(20, contact_y + 60, 380, 90))
 	# 무기의 섬광보다 아래, 접점의 불꽃보다 위. 다음 공격의 신호를 가리지 않는다.
 	place(_combo, Rect2(0, contact_y - 560, size.x, 380))
-	place(_prompt, Rect2(240, size.y - 170, size.x - 480, 90))
+	_prompt_rest = Rect2(240, size.y - 170, size.x - 480, 90)
 	var ring := Rect2(34, size.y - RING_PX - 50, RING_PX, RING_PX)
 	place(_ring, ring)
 	place(_resonance, ring)
 	place(_resonance_caption, Rect2(34, ring.position.y - 46, RING_PX, 44))
 	place(_hearts, Rect2(size.x - 34 - HEART_PX * Duel.HEARTS, size.y - 160, HEART_PX * Duel.HEARTS, HEART_PX))
 	_result_center = Vector2(size.x / 2.0, contact_y - 400)
+	# 위쪽 구석의 버튼을 덮지 않는다.
+	var card_top := maxf(contact_y - 350.0 - VictoryCard.SIZE.y / 2.0, safe_top + 96.0)
+	_card.position = Vector2((size.x - VictoryCard.SIZE.x) / 2.0, card_top)
+	_place_prompt()
+
+
+## 이긴 뒤에는 결과 화면 안에, 그 밖에는 화면 아래에 둔다.
+func _place_prompt() -> void:
+	place(_prompt, Rect2(_card.position + Vector2(0, 770), Vector2(VictoryCard.SIZE.x, 90)) if _card.visible else _prompt_rest)
 
 
 static func place(control: Control, rect: Rect2) -> void:
@@ -137,6 +156,8 @@ func reset(enemy_name: String, hearts: int, phases: int, counter_every: int) -> 
 	_heart_flash = 0.0
 	_judgement.modulate.a = 0.0
 	_result.visible = false
+	_card.visible = false
+	_place_prompt()
 	for control: Control in [_name, _bar, _hearts, _ring, _resonance_caption]:
 		control.visible = true
 	set_resonance(0)
@@ -236,29 +257,29 @@ func _pop(text: String, color: Color, font_size: int) -> void:
 	_judgement_tween.tween_property(_judgement, "modulate:a", 0.0, 0.25)
 
 
-func show_victory(stats: BattleStats, record: RecordBook.Entry) -> void:
-	_show_result("%sPerfect %d%%   (최고 %d%%)\n최고 공명 %d\n피격 %d   헛침 %d\n%s\n도전 %d번, 승리 %d번" % [
-		"신기록!\n\n" if record.improved else "", roundi(stats.perfect_ratio() * 100.0), roundi(record.best_perfect * 100.0),
-		stats.best_resonance, stats.hits, stats.whiffs, stats.offset_text(), record.tries, record.wins,
-	])
+func show_victory(enemy_name: String, stats: BattleStats, record: RecordBook.Entry, goal: RecordBook.Goal) -> void:
+	_hide_fight()
+	_card.open(enemy_name, stats, record, goal)
+	_place_prompt()
 
 
-func show_defeat(stats: BattleStats, progress: float, record: RecordBook.Entry) -> void:
-	_show_result("쓰러졌다%s\n\n무너뜨린 균형 %d%%   (최고 %d%%)\nPerfect %d%%   최고 공명 %d\n%s\n도전 %d번" % [
+func show_defeat(stats: BattleStats, progress: float, record: RecordBook.Entry, goal: RecordBook.Goal) -> void:
+	_hide_fight()
+	_result.visible = true
+	_result.text = "쓰러졌다%s\n\n무너뜨린 균형 %d%%   (최고 %d%%)\nPerfect %d%%   최고 공명 %d\n%s\n도전 %d번%s" % [
 		"\n신기록!" if record.improved else "", roundi(progress * 100.0), roundi(record.best_progress * 100.0),
 		roundi(stats.perfect_ratio() * 100.0), stats.best_resonance, stats.offset_text(), record.tries,
-	])
-
-
-func _show_result(text: String) -> void:
-	for control: Control in [_name, _bar, _hearts, _ring, _resonance, _resonance_caption]:
-		control.visible = false
-	_result.visible = true
-	_result.text = text
+		"\n\n%s까지 별 %d개" % [goal.fighter.display_name, goal.need - goal.have] if goal.fighter else "",
+	]
 	_result.reset_size()
 	_result.position = _result_center - _result.size / 2.0
 	_result.modulate.a = 0.0
 	create_tween().tween_property(_result, "modulate:a", 1.0, 0.25)
+
+
+func _hide_fight() -> void:
+	for control: Control in [_name, _bar, _hearts, _ring, _resonance, _resonance_caption]:
+		control.visible = false
 
 
 func _process(delta: float) -> void:
@@ -300,6 +321,18 @@ static func draw_diamond(on: Control, center: Vector2, radius: float, fill: Colo
 	if fill.a > 0.0:
 		on.draw_colored_polygon(points.slice(0, 4), fill)
 	on.draw_polyline(points, edge, 3.0, true)
+
+
+## 딴 별은 금색으로 차고, 아직 못 딴 별은 테두리만 보인다. glow는 막 딴 별의 빛.
+static func draw_star(on: Control, center: Vector2, radius: float, full: bool, glow := 0.0) -> void:
+	if glow > 0.0:
+		on.draw_circle(center, radius * 1.7, Color(GOLD, minf(0.14 * glow, 1.0)))
+		on.draw_circle(center, radius * 1.3, Color(GOLD, minf(0.18 * glow, 1.0)))
+	var points := PackedVector2Array()
+	for i in 11:
+		points.append(center + Vector2.from_angle(-PI / 2.0 + i * PI / 5.0) * radius * (1.0 if i % 2 == 0 else 0.45))
+	on.draw_colored_polygon(points.slice(0, 10), GOLD if full else Color(0.02, 0.028, 0.055, 0.75))
+	on.draw_polyline(points, GOLD if full else Color(PALE, 0.55), 3.0, true)
 
 
 func _draw_drained(fill: Rect2, ratio: float, color: Color) -> void:

@@ -18,6 +18,8 @@ const LABELS := {
 @export var sheet: PoseSheet
 ## 부러진 칼끝에 남은 불씨. 투명하면 그리지 않는다.
 @export var ember := Color.TRANSPARENT
+## 별을 모두 이만큼 모으면 합류한다. 0이면 처음부터 고를 수 있다.
+@export_range(0, 200, 1) var stars := 0
 @export_group("Rules")
 @export_range(0, 10, 0.5) var perfect_damage := 3.0
 @export_range(0, 10, 0.5) var good_damage := 1.0

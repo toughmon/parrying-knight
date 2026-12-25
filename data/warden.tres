@@ -9,6 +9,7 @@ id = &"warden"
 display_name = "파수꾼"
 style = "Good으로 막아도 공명이 이어진다"
 sheet = ExtResource("2")
+stars = 4
 perfect_damage = 2.0
 counter_damage = 5.0
 good_resonates = true

@@ -31,12 +31,13 @@
 [ext_resource type="Script" path="res://ui/hud.gd" id="hud"]
 [ext_resource type="Script" path="res://ui/tuning_panel.gd" id="panel"]
 [ext_resource type="Script" path="res://ui/main_menu.gd" id="menu"]
+[ext_resource type="Script" path="res://ui/arrival.gd" id="arrival"]
 
 [node name="Battle" type="Node2D"]
 script = ExtResource("battle")
 tuning = ExtResource("tuning")
 enemies = Array[ExtResource("enemy_data")]([ExtResource("skeleton"), ExtResource("goblin"), ExtResource("wraith"), ExtResource("ogre"), ExtResource("orc"), ExtResource("lizardman"), ExtResource("werewolf"), ExtResource("lamia")])
-fighters = Array[ExtResource("fighter_data")]([ExtResource("fighter_knight"), ExtResource("fighter_crimson"), ExtResource("fighter_rogue"), ExtResource("fighter_warden"), ExtResource("fighter_valkyrie")])
+fighters = Array[ExtResource("fighter_data")]([ExtResource("fighter_knight"), ExtResource("fighter_warden"), ExtResource("fighter_rogue"), ExtResource("fighter_valkyrie"), ExtResource("fighter_crimson")])
 options = ExtResource("options")
 good = ExtResource("good")
 perfect = ExtResource("perfect")
@@ -69,6 +70,10 @@ script = ExtResource("hud")
 [node name="MainMenu" type="CanvasLayer" parent="."]
 layer = 2
 script = ExtResource("menu")
+
+[node name="Arrival" type="CanvasLayer" parent="."]
+layer = 3
+script = ExtResource("arrival")
 
 [node name="TuningPanel" type="CanvasLayer" parent="."]
 layer = 10

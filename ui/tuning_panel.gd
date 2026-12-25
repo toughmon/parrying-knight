@@ -17,18 +17,21 @@ static var persist := true
 var _sections := {}
 var _defaults := {}
 var _stats: BattleStats
+var _records: RecordBook
 var _tuning: CombatTuning
 var _list := VBoxContainer.new()
 var _offset_label := Label.new()
+var _everyone := _button("", _toggle_everyone)
 var _margin := MarginContainer.new()
 var _rows: Array[Callable] = []
 var _grabber := _make_grabber()
 
 
-func setup(sections: Dictionary, tuning: CombatTuning, stats: BattleStats, enemies: Array[EnemyData]) -> void:
+func setup(sections: Dictionary, tuning: CombatTuning, stats: BattleStats, enemies: Array[EnemyData], records: RecordBook) -> void:
 	_sections = sections
 	_tuning = tuning
 	_stats = stats
+	_records = records
 	for title: String in sections:
 		_defaults[title] = _read(sections[title])
 	_load()
@@ -38,6 +41,7 @@ func setup(sections: Dictionary, tuning: CombatTuning, stats: BattleStats, enemi
 
 func open() -> void:
 	_offset_label.text = "%d판째 · 최근 %d회 %s" % [_stats.rounds, _stats.offsets_ms.size(), _stats.offset_text()]
+	_show_everyone()
 	visible = true
 
 
@@ -51,6 +55,15 @@ func close() -> void:
 func _choose(index: int) -> void:
 	close()
 	enemy_chosen.emit(index)
+
+
+func _toggle_everyone() -> void:
+	_records.open_everyone = not _records.open_everyone
+	_show_everyone()
+
+
+func _show_everyone() -> void:
+	_everyone.text = "모든 캐릭터 열기: %s" % ("켜짐" if _records.open_everyone else "꺼짐")
 
 
 func save(path := SAVE_PATH) -> void:
@@ -171,6 +184,7 @@ func _build(enemies: Array[EnemyData]) -> void:
 	column.add_child(choices)
 	for i in enemies.size():
 		choices.add_child(_button(enemies[i].display_name, _choose.bind(i)))
+	column.add_child(_everyone)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

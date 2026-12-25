@@ -1,8 +1,8 @@
 class_name Battle
 extends Node2D
-## 전투 진행: 승부(Duel)의 결과를 화면과 소리로 옮기고, 메인 화면 → 전투 → 처형 → 봉화 → 다음 적으로 잇는다.
+## 전투 진행: 승부(Duel)의 결과를 화면과 소리로 옮기고, 메인 화면 → 전투 → 처형 → 봉화 → (새 동료) → 다음 적으로 잇는다.
 
-enum Phase { MENU, FIGHT, BROKEN, EXECUTE, CLEAR, DEFEAT }
+enum Phase { MENU, FIGHT, BROKEN, EXECUTE, CLEAR, ARRIVAL, DEFEAT }
 
 ## 접점은 화면 높이의 이 비율에 고정된다.
 const CONTACT_HEIGHT := 0.585
@@ -43,6 +43,8 @@ var phase := Phase.MENU
 ## 미리 정해 두지 않으면, 켤 때 도전할 수 있는 가장 뒤의 적이 된다.
 var enemy_index := -1
 var fighter_index := 0
+## 새 동료를 만난 뒤 다음 적으로 이어 갈지. 아니면 메인 화면으로 간다.
+var _arrived_after_win := false
 
 var _phase_ms := 0.0
 var _roar_ms := INF
@@ -51,6 +53,7 @@ var _paused := false
 ## 적이 다가온 정도. 메인 화면에서는 0, 싸울 때는 1이다.
 var _near := 0.0
 var _torch_flash := 0.0
+var _fighter_open := true
 
 @onready var _world: Node2D = $World
 @onready var _stage: Stage = $World/Stage
@@ -60,6 +63,7 @@ var _torch_flash := 0.0
 @onready var _sfx: Sfx = $Sfx
 @onready var _hud: Hud = $Hud
 @onready var _menu: MainMenu = $MainMenu
+@onready var _arrival: Arrival = $Arrival
 @onready var _panel: TuningPanel = $TuningPanel
 
 
@@ -70,13 +74,20 @@ func _ready() -> void:
 	_feedback.options = options
 	_feedback.sfx = _sfx
 	_feedback.world = _world
-	_panel.setup(_tunable_sections(), tuning, stats, enemies)
-	_panel.closed.connect(_set_paused.bind(false))
+	_panel.setup(_tunable_sections(), tuning, stats, enemies, records)
+	_panel.closed.connect(func() -> void:
+		_set_paused(false)
+		if phase == Phase.MENU:
+			_show_fighter())
 	_panel.enemy_chosen.connect(func(index: int) -> void:
 		enemy_index = index
 		start_round())
 	_hud.tune_pressed.connect(_open_panel)
 	_hud.menu_pressed.connect(open_menu)
+	# 별이 하나씩 박힐 때마다 소리가 한 음씩 올라간다.
+	_hud.star_lit.connect(func(order: int) -> void: _sfx.play(&"ring", -7.0, pow(2.0, order * 4.0 / 12.0)))
+	_arrival.revealed.connect(_on_revealed)
+	_arrival.chosen.connect(_on_companion_chosen)
 	_menu.tune_pressed.connect(_open_panel)
 	_menu.start_pressed.connect(tap)
 	_menu.browsed.connect(browse)
@@ -84,10 +95,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	if enemy_index < 0:
 		enemy_index = records.furthest(enemies)
-	for i in fighters.size():
-		if fighters[i].id == records.chosen_fighter():
-			fighter_index = i
-	_show_fighter()
+	_restore_fighter()
 	open_menu()
 	_layout()
 
@@ -123,6 +131,8 @@ func _notification(what: int) -> void:
 func _go_back() -> bool:
 	if _panel.visible:
 		_panel.close()
+	elif phase == Phase.ARRIVAL and not _arrival.is_revealed():
+		_arrival.skip()
 	elif phase != Phase.MENU:
 		open_menu()
 	else:
@@ -136,14 +146,22 @@ func _open_panel() -> void:
 
 
 ## 메인 화면. 도전할 적이 뒤쪽에 서서 기다린다. 이미 이긴 적이면 봉화가 켜져 있다.
+## 별은 모였는데 아직 만나지 못한 동료가 있으면 먼저 만난다.
 func open_menu() -> void:
+	if records.newcomer(fighters, enemies):
+		_begin_arrival(false)
+		return
 	phase = Phase.MENU
 	_roar_ms = INF
 	_near = 0.0
 	_feedback.reset()
 	_knight.reset()
+	_knight.visible = true
+	_enemy.visible = true
+	_arrival.close()
 	_hud.visible = false
 	_show_opponent()
+	_show_fighter()
 	_menu.open()
 
 
@@ -164,23 +182,96 @@ func _show_opponent() -> void:
 	_menu.show_opponent(enemies, enemy_index, records)
 
 
-## 캐릭터는 처음부터 모두 고를 수 있고, 끝에서 처음으로 이어진다.
+## 끝에서 처음으로 이어진다. 아직 합류하지 않은 캐릭터도 넘겨 볼 수 있지만 싸울 수는 없고, 고른 것으로 남기지 않는다.
 func browse_fighter(step: int) -> void:
 	if phase != Phase.MENU:
 		return
 	fighter_index = posmod(fighter_index + step, fighters.size())
-	records.choose_fighter(fighters[fighter_index].id)
-	_sfx.play(&"glint", -12.0, 0.8)
-	_torch_flash = 1.0
 	_show_fighter()
+	if _fighter_open:
+		records.choose_fighter(fighters[fighter_index].id)
+	_sfx.play(&"glint", -12.0, 0.8 if _fighter_open else 0.5)
+	_torch_flash = 1.0
 
 
 func _show_fighter() -> void:
-	_knight.setup(fighters[fighter_index])
-	_menu.show_fighter(fighters[fighter_index])
+	var fighter := fighters[fighter_index]
+	_fighter_open = records.is_open(fighter, enemies)
+	_knight.setup(fighter)
+	_menu.show_fighter(fighter, _fighter_open, records.goal(fighters, enemies).fighter == fighter, records.total_stars(enemies))
+
+
+## 마지막으로 고른 캐릭터로 되돌린다. 고른 적이 없거나 잠겨 있으면 기사다.
+func _restore_fighter() -> void:
+	fighter_index = 0
+	for i in fighters.size():
+		if fighters[i].id == records.chosen_fighter() and records.is_open(fighters[i], enemies):
+			fighter_index = i
+	_show_fighter()
+
+
+## 켜진 봉화를 보고 새 동료가 다가온다.
+func _begin_arrival(after_win: bool) -> void:
+	phase = Phase.ARRIVAL
+	_arrived_after_win = after_win
+	_roar_ms = INF
+	_feedback.reset()
+	_stage.set_chapter(enemies[_last_beaten()].chapter)
+	_stage.reset(true)
+	# 켜자마자 만나는 때에는 아직 적을 불러오지 않았다.
+	_enemy.setup(enemies[enemy_index])
+	_enemy.visible = false
+	_knight.visible = false
+	_hud.visible = false
+	_menu.visible = false
+	_sfx.play(&"swing", -14.0, 0.6)
+	_arrival.open(records.newcomer(fighters, enemies))
+
+
+func _on_revealed() -> void:
+	records.meet(_arrival.fighter)
+	_sfx.play(&"ignite", -3.0)
+	_sfx.play(&"ring", -6.0)
+
+
+## 새 캐릭터는 방금 이긴 적과 써 본다. 박자를 아는 상대라야 무엇이 다른지 느껴진다.
+func _on_companion_chosen(try_now: bool) -> void:
+	if try_now:
+		enemy_index = _last_beaten()
+		fighter_index = fighters.find(_arrival.fighter)
+		records.choose_fighter(_arrival.fighter.id)
+		_show_fighter()
+		start_round()
+		_hud.appear()
+	elif _arrived_after_win:
+		_move_on()
+	else:
+		open_menu()
+
+
+## 지금 적이나 그 앞에서, 마지막으로 이긴 적.
+func _last_beaten() -> int:
+	for i in range(enemy_index, 0, -1):
+		if records.look(enemies[i].id).wins > 0:
+			return i
+	return 0
+
+
+## 이긴 뒤에 이어질 곳. 새 동료, 다음 적, 메인 화면 순서로 찾는다.
+func _move_on() -> void:
+	if records.newcomer(fighters, enemies):
+		_begin_arrival(true)
+	elif enemy_index + 1 < enemies.size():
+		enemy_index += 1
+		start_round()
+	else:
+		open_menu()
 
 
 func start_round() -> void:
+	# 조절 패널에서는 잠긴 캐릭터를 보던 중에도 싸움을 시작할 수 있다.
+	if not _fighter_open:
+		_restore_fighter()
 	var enemy := enemies[enemy_index]
 	stats.next_round()
 	duel = Duel.new(enemy, tuning, stats, clock.now_ms(), fighters[fighter_index])
@@ -198,7 +289,10 @@ func start_round() -> void:
 	_stage.reset()
 	_enemy.setup(enemy)
 	_knight.reset()
+	_knight.visible = true
+	_enemy.visible = true
 	_menu.close()
+	_arrival.close()
 	_hud.visible = true
 	_hud.reset(enemy.display_name, Duel.HEARTS, enemy.phases().size(), duel.fighter.counter_every)
 
@@ -214,7 +308,10 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE:
-				tap()
+				if phase == Phase.ARRIVAL and _arrival.is_revealed():
+					_arrival.choose(true)
+				else:
+					tap()
 			KEY_LEFT:
 				browse(-1)
 			KEY_RIGHT:
@@ -229,6 +326,8 @@ func tap() -> void:
 	var now := clock.now_ms()
 	match phase:
 		Phase.MENU:
+			if not _fighter_open:
+				return
 			_sfx.play(&"glint", -6.0)
 			start_round()
 			_hud.appear()
@@ -240,11 +339,9 @@ func tap() -> void:
 				_begin_execute(now)
 		Phase.CLEAR:
 			if now - _phase_ms > RETRY_GUARD_MS:
-				if enemy_index + 1 < enemies.size():
-					enemy_index += 1
-					start_round()
-				else:
-					open_menu()
+				_move_on()
+		Phase.ARRIVAL:
+			_arrival.skip()
 		Phase.DEFEAT:
 			if now - _phase_ms > RETRY_GUARD_MS:
 				start_round()
@@ -273,6 +370,7 @@ func _process(delta: float) -> void:
 	_near = move_toward(_near, 0.0 if phase == Phase.MENU else 1.0, delta / APPROACH_S)
 	_torch_flash = move_toward(_torch_flash, 0.0, delta * 3.0)
 	_place_figures()
+	_arrival.tick(delta)
 	_enemy.tick(now, visual_dt)
 	_knight.tick(now)
 
@@ -331,12 +429,12 @@ func _on_ended(won: bool) -> void:
 	phase = Phase.DEFEAT
 	_knight.fall(now)
 	_sfx.play(&"stagger", -6.0, 0.8)
-	_hud.show_defeat(stats, duel.progress(), _submit_record(false))
+	_hud.show_defeat(stats, duel.progress(), _submit_record(false), records.goal(fighters, enemies))
 	_hud.set_prompt("탭하여 다시")
 
 
 func _submit_record(won: bool) -> RecordBook.Entry:
-	return records.submit(enemies[enemy_index].id, won, duel.progress(), stats.perfect_ratio())
+	return records.submit(enemies[enemy_index].id, won, duel.progress(), stats.perfect_ratio(), stats.hits == 0)
 
 
 func _begin_execute(now: float) -> void:
@@ -358,8 +456,12 @@ func _update_execute(now: float) -> void:
 	if elapsed >= RESULT_DELAY_MS:
 		phase = Phase.CLEAR
 		_phase_ms = now
-		_hud.show_victory(stats, _submit_record(true))
-		_hud.set_prompt("탭하여 다음 적" if enemy_index + 1 < enemies.size() else "탭하여 메인으로")
+		var record := _submit_record(true)
+		_hud.show_victory(enemies[enemy_index].display_name, stats, record, records.goal(fighters, enemies, record.fresh.count(true)))
+		if records.newcomer(fighters, enemies):
+			_hud.set_prompt("탭하여 계속")
+		else:
+			_hud.set_prompt("탭하여 다음 적" if enemy_index + 1 < enemies.size() else "탭하여 메인으로")
 
 
 func _set_paused(paused: bool) -> void:
@@ -380,7 +482,7 @@ func _place_figures() -> void:
 	_knight.position.y = KNIGHT_LOW * (1.0 - near)
 	# 어두운 무대에서도 누구를 골랐는지 보여야 한다. 봉화가 켜져 있으면 그만큼 덜 비춘다.
 	var torch := Color.WHITE.lerp(TORCH, 1.0 - 0.9 * _stage.daylight()) * (1.0 + TORCH_FLASH * _torch_flash)
-	_knight.set_torch(Color.WHITE.lerp(torch, 1.0 - near))
+	_knight.set_torch(Color.WHITE.lerp(torch, 1.0 - near) if _fighter_open else Arrival.SILHOUETTE)
 
 
 func _layout() -> void:
@@ -394,4 +496,5 @@ func _layout() -> void:
 		safe_top = DisplayServer.get_display_safe_area().position.y * size.y / DisplayServer.window_get_size().y
 	_hud.layout(size, origin.y, safe_top)
 	_menu.layout(size, size.y * lerpf(VANISH_HEIGHT, FEET_HEIGHT, AFAR), safe_top)
+	_arrival.layout(size, safe_top)
 	_panel.layout(safe_top)
