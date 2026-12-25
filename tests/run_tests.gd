@@ -706,8 +706,9 @@ func _test_glints() -> void:
 		"res://data/ogre_strike.tres": [-480.0], "res://data/ogre_delay.tres": [-480.0], "res://data/ogre_feint.tres": [-480.0],
 		"res://data/ogre_triple.tres": [-480.0, -370.0, -260.0], "res://data/ogre_flurry.tres": [-480.0, -403.0, -326.0, -249.0, -172.0, -96.0],
 		"res://data/orc_double.tres": [-440.0, -330.0], "res://data/lamia_feint.tres": [-400.0, -290.0],
-		# 엇박은 섬광도 엇박이다.
-		"res://data/lizardman_offbeat.tres": [-400.0, -297.0, -80.0],
+		# 엇박의 늦은 타격은 직전에 따로 번쩍인다. 세 번째 접점은 첫 접점의 1000ms 뒤다.
+		"res://data/lizardman_offbeat.tres": [-400.0, -290.0, 600.0], "res://data/werewolf_offbeat.tres": [-320.0, -210.0, 680.0],
+		"res://data/lamia_offbeat.tres": [-400.0, -290.0, 600.0],
 	}
 	for path: String in expected:
 		var times := _glint_times(path)
@@ -761,6 +762,25 @@ func _test_offbeat() -> void:
 	_advance_and_tap(battle, 0.0)
 	_check(battle.stats.perfects == 3 and battle.stats.hits == 0, "헛친 뒤에도 경직이 풀려 마지막 타격을 막을 수 있어야 한다")
 	battle.free()
+	for pair: Array in [["lizardman", 5], ["werewolf", 6], ["lamia", 7]]:
+		var seen := _late_glint_ms("res://data/%s_offbeat.tres" % pair[0], pair[1])
+		_check(seen >= 190.0, "%s: 늦게 오는 타격의 섬광이 끝까지 보여야 한다: %.0fms" % [pair[0], seen])
+
+
+## 앞의 두 타격을 막은 뒤, 세 번째 타격을 알리는 섬광이 화면에 보인 시간.
+func _late_glint_ms(path: String, enemy_index: int) -> float:
+	var battle := _battle_with(path, enemy_index)
+	_advance_and_tap(battle, 0.0)
+	_advance_and_tap(battle, 0.0)
+	var seen := 0.0
+	while battle.clock.now_ms() < battle.duel.runner.contacts[2]:
+		battle._process(FRAME)
+		var enemy := battle._enemy
+		var glint := enemy._glints[-1]
+		if enemy._glints.size() == 3 and enemy._now - glint.x < Enemy.GLINT_MS and not enemy._is_struck(glint.x):
+			seen += FRAME * 1000.0
+	battle.free()
+	return seen
 
 
 func _test_counter() -> void:

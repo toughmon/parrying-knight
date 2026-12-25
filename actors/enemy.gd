@@ -315,7 +315,7 @@ func _draw_sweep(from: Array[Vector2], to: Array[Vector2], head: float, strength
 func _draw_glints() -> void:
 	for entry in _glints:
 		var t := (_now - entry.x) / GLINT_MS
-		if t < 0.0 or t >= 1.0 or _is_struck():
+		if t < 0.0 or t >= 1.0 or _is_struck(entry.x):
 			continue
 		var line := _blade(_view, int(entry.y))
 		var center := line[0].lerp(line[1], 0.35 + 0.6 * t)
@@ -331,5 +331,6 @@ func _draw_glints() -> void:
 		_overlay.draw_line(line[0], line[1], Color(0.8, 0.9, 1.0, 0.75 * (1.0 - t)), 12.0)
 
 
-func _is_struck() -> bool:
-	return _hits.any(func(hit: Hit) -> bool: return hit.parried_ms <= _now)
+## 이 섬광이 알리던 타격을 이미 막았는가. 앞서 끝난 타격은 따지지 않는다.
+func _is_struck(glint_ms: float) -> bool:
+	return _hits.any(func(hit: Hit) -> bool: return hit.parried_ms <= _now and hit.at_ms >= glint_ms)

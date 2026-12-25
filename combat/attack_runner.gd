@@ -3,10 +3,10 @@ extends RefCounted
 ## 공격 하나를 시간표대로 진행하며 섬광과 휘두르기 시점을 알린다.
 ##
 ## 첫 섬광에서 첫 접점까지는 무기마다 고정이고, 연타는 그 사이에 타격 횟수만큼 번쩍인다.
-## 섬광의 간격은 타격의 간격을 줄여 놓은 것이다. 엇박이면 섬광도 엇박으로 번쩍인다.
+## 엇박으로 늦게 오는 타격은 그 직전에 같은 시간을 두고 다시 번쩍인다.
 ## 페인트는 번쩍이지 않는다.
 
-## order는 이번 공격에서 몇 번째 섬광인지를 뜻한다.
+## order는 이어지는 타격 가운데 몇 번째 섬광인지를 뜻한다. 따로 번쩍이면 0부터 다시 센다.
 signal glinted(order: int)
 signal swung(hit: int)
 
@@ -25,11 +25,8 @@ func begin(new_pattern: AttackPattern, now_ms: float) -> void:
 	_cues.clear()
 	for offset in pattern.contacts_ms():
 		contacts.append(now_ms + offset)
-	var strikes := strike_indices()
-	for order in strikes.size():
-		var beat := (contacts[strikes[order]] - contacts[strikes[0]]) / pattern.gap_ms
-		var at := contacts[strikes[0]] - pattern.glint_lead_ms + pattern.glint_step_ms() * beat
-		_cues.append({at = at, emit = glinted.emit.bind(order), hit = -1})
+	for glint in pattern.glints_ms():
+		_cues.append({at = now_ms + glint.x, emit = glinted.emit.bind(int(glint.y)), hit = -1})
 	for hit in contacts.size():
 		_cues.append({at = contacts[hit] - pattern.swing_ms, emit = swung.emit.bind(hit), hit = hit})
 

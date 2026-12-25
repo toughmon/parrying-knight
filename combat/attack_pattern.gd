@@ -16,6 +16,8 @@ const LABELS := {
 }
 ## 연타를 예고하는 섬광 사이의 간격. 타격이 많으면 첫 접점 전에 다 세도록 좁힌다.
 const GLINT_STEP_MS := 110.0
+## 앞의 타격과 이만큼 더 벌어지면 새로 번쩍인다. 앞 타격의 불꽃이 가라앉아 섬광이 보일 만한 틈이다.
+const GLINT_ROOM_MS := 200.0
 
 ## 조절 패널에 나오는 이름.
 @export var title := "정타"
@@ -34,10 +36,25 @@ const GLINT_STEP_MS := 110.0
 @export_range(250, 1200, 10) var recovery_ms := 450.0
 
 
-func glint_step_ms() -> float:
+## 공격 시작을 0으로 둔 섬광의 시각. x는 시각, y는 한 묶음에서 몇 번째 섬광인지다.
+## 이어지는 타격은 한 묶음으로 미리 번쩍이고, 엇박처럼 간격이 벌어진 타격은 그 직전에 따로 번쩍인다.
+func glints_ms() -> Array[Vector2]:
 	var times := contacts_ms()
-	var span := (times[kinds.rfind(Kind.STRIKE)] - times[kinds.find(Kind.STRIKE)]) / gap_ms
-	return minf(GLINT_STEP_MS, glint_lead_ms * 0.8 / maxf(span, 1.0))
+	var groups: Array[PackedFloat32Array] = []
+	var before := -INF
+	for i in kinds.size():
+		if kinds[i] != Kind.STRIKE:
+			continue
+		if times[i] - before >= glint_lead_ms + GLINT_ROOM_MS:
+			groups.append(PackedFloat32Array())
+		groups[-1].append(times[i])
+		before = times[i]
+	var glints: Array[Vector2] = []
+	for group in groups:
+		var step := minf(GLINT_STEP_MS, glint_lead_ms * 0.8 / maxf(group.size() - 1, 1.0))
+		for order in group.size():
+			glints.append(Vector2(group[0] - glint_lead_ms + step * order, order))
+	return glints
 
 
 ## 공격 시작을 0으로 둔 각 타격의 접점 시각. 페인트는 닿았을 시각이다.
