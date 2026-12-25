@@ -37,7 +37,9 @@ func _run() -> void:
 	_test_whiff_lock()
 	_test_late_tap()
 	_test_offset_correction()
-	_test_waits_for_first_tap()
+	_test_main_menu()
+	_test_menu_opponent()
+	_test_chapter_stage()
 	_test_reacts_on_tap()
 	_test_hitstop_keeps_schedule()
 	_test_full_round()
@@ -121,7 +123,7 @@ func _new_battle(enemy_index := 0) -> Battle:
 	return battle
 
 
-## 게임을 막 켜서 첫 탭을 기다리는 전투.
+## 게임을 막 켜서 메인 화면이 떠 있는 전투.
 func _waiting_battle(enemy_index := 0) -> Battle:
 	var battle: Battle = load("res://combat/battle.tscn").instantiate()
 	battle.clock.manual = true
@@ -157,18 +159,68 @@ func _advance_and_tap(battle: Battle, offset: float) -> void:
 	battle.tap()
 
 
-func _test_waits_for_first_tap() -> void:
+func _touch(battle: Battle, at: Vector2) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = true
+	touch.position = at
+	battle._input(touch)
+
+
+func _test_main_menu() -> void:
 	var battle := _waiting_battle()
+	_check(battle._menu.visible and not battle._hud.visible, "게임을 켜면 메인 화면만 보여야 한다")
+	_touch(battle, Vector2(540, 1000))
 	_advance_to(battle, 20000.0)
-	_check(battle.phase == Battle.Phase.READY and not battle.duel.attacking and battle.duel.hearts == Duel.HEARTS, "첫 탭 전에는 적이 공격하면 안 된다")
-	battle.tap()
-	_check(battle.phase == Battle.Phase.FIGHT and battle.stats.whiffs == 0, "첫 탭은 헛침이 아니라 시작이어야 한다")
+	_check(battle.phase == Battle.Phase.MENU and battle.stats.rounds == 0, "빈 곳을 스쳐도, 오래 두어도 싸움이 시작되면 안 된다")
+	_check(battle._enemy.scale.x < 0.8 and battle._knight.position.y > 0.0, "메인 화면에서는 적이 멀리 서 있어야 한다")
+	battle._menu.start_pressed.emit()
+	_check(battle.phase == Battle.Phase.FIGHT and battle._hud.visible and battle.stats.whiffs == 0, "시작을 누르면 헛침 없이 전투로 넘어가야 한다")
 	_wait_attack(battle)
 	_check(battle.duel.runner.begin_ms >= 20000.0 + Duel.FIRST_ATTACK_DELAY_MS, "시작하자마자 공격하지 않고 숨을 돌릴 틈을 줘야 한다")
-	battle.free()
-	battle = _waiting_battle()
+	_check(battle._enemy.transform == Transform2D.IDENTITY and battle._knight.position == Vector2.ZERO, "첫 공격 전에 적이 제자리까지 걸어 나와야 한다")
+	_touch(battle, battle._hud._menu.get_global_rect().get_center())
+	_check(battle.stats.whiffs == 0, "메인 버튼을 누른 것이 헛침이 되면 안 된다")
+	battle._hud.menu_pressed.emit()
+	_check(battle.phase == Battle.Phase.MENU and battle.enemy_index == 0 and battle.records.look(&"skeleton").tries == 0, "싸우다 나가면 기록 없이 메인 화면으로 돌아가야 한다")
+	_advance_to(battle, 40000.0)
+	_check(battle.phase == Battle.Phase.MENU and battle.stats.hits == 0, "나온 뒤에는 하던 싸움이 이어지면 안 된다")
+	_check(not battle._go_back(), "메인 화면에서 뒤로 가면 게임을 끝내야 한다")
+	battle.tap()
+	_check(battle._go_back() and battle.phase == Battle.Phase.MENU, "전투에서 뒤로 가면 메인 화면이 나와야 한다")
 	battle._panel.enemy_chosen.emit(2)
-	_check(battle.phase == Battle.Phase.FIGHT and battle.enemy_index == 2, "첫 탭 전에도 조절 패널에서 고른 적과 바로 싸울 수 있어야 한다")
+	_check(battle.phase == Battle.Phase.FIGHT and battle.enemy_index == 2, "메인 화면에서도 조절 패널에서 고른 적과 바로 싸울 수 있어야 한다")
+	battle.free()
+
+
+## 메인 화면은 도전할 수 있는 가장 뒤의 적에서 시작하고, 아직 만나지 못한 적은 고를 수 없다.
+func _test_menu_opponent() -> void:
+	var battle := _waiting_battle(-1)
+	_check(battle.enemy_index == 0 and not battle._menu._previous.visible and not battle._menu._next.visible, "처음에는 첫 적만 고를 수 있어야 한다")
+	battle.browse(1)
+	_check(battle.enemy_index == 0, "이기지 못한 적의 다음으로 넘어가면 안 된다")
+	battle.records.submit(&"skeleton", true, 1.0, 0.5)
+	battle.open_menu()
+	_check(battle._stage._lit == 1.0 and battle._menu._next.visible, "이긴 적 뒤에는 봉화가 켜져 있고 다음 적을 고를 수 있어야 한다")
+	battle.browse(1)
+	_check(battle.enemy_index == 1 and battle._enemy._data == battle.enemies[1] and battle._stage._lit == 0.0, "고른 적이 화면에 서 있어야 한다")
+	battle.browse(1)
+	_check(battle.enemy_index == 1, "도전한 적 없는 적의 다음으로 넘어가면 안 된다")
+	battle.records.submit(&"ogre", false, 0.3, 0.5)
+	_check(battle.records.furthest(battle.enemies) == 3, "조절 패널로 먼저 도전한 적도 고를 수 있어야 한다")
+	battle.free()
+
+
+## 무대는 적의 챕터를 따라 바뀐다.
+func _test_chapter_stage() -> void:
+	var battle := _waiting_battle(3)
+	for index in battle.enemies.size():
+		var chapter := battle.enemies[index].chapter
+		_check(chapter != null and chapter.dark.get_size() == chapter.lit.get_size(), "적마다 챕터가 있고 두 배경의 크기가 같아야 한다")
+		battle._panel.enemy_chosen.emit(index)
+		_check(battle._stage._gate.texture == chapter.dark, "싸움이 시작되면 그 챕터의 배경이어야 한다")
+	for i in CHAPTERS.size():
+		var stages := _chapter_enemies(CHAPTERS[i]).map(func(enemy: EnemyData) -> ChapterData: return enemy.chapter)
+		_check(stages.count(stages[0]) == stages.size() and stages[0].title == "챕터 %d" % (i + 1), "같은 챕터의 적은 같은 무대에 서야 한다")
 	battle.free()
 
 
@@ -223,8 +275,9 @@ func _test_full_round() -> void:
 			battle._process(FRAME)
 		_check(battle.phase == Battle.Phase.CLEAR and battle._stage._lit > 0.9, "처형 뒤 봉화가 켜져 있어야 한다")
 		battle.tap()
-		_check(battle.phase == Battle.Phase.FIGHT and battle._stage._lit == 0.0, "탭하면 바로 다음 판이 시작되어야 한다")
-	_check(battle.enemy_index == 0 and battle.stats.rounds == battle.enemies.size() + 1, "마지막 적 다음에는 처음으로 돌아가야 한다")
+		if index + 1 < battle.enemies.size():
+			_check(battle.phase == Battle.Phase.FIGHT and battle._stage._lit == 0.0, "탭하면 바로 다음 판이 시작되어야 한다")
+	_check(battle.phase == Battle.Phase.MENU and battle._stage._lit == 1.0, "마지막 적을 이기면 봉화가 켜진 메인 화면으로 돌아가야 한다")
 	battle.free()
 
 

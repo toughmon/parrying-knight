@@ -1,5 +1,5 @@
 shader_type canvas_item;
-// 봉화가 꺼진 그림과 켜진 그림을 섞는다. 밝기는 tools/build_gate.py에서 맞춰 두었다.
+// 봉화가 꺼진 그림과 켜진 그림을 섞는다. 밝기는 tools/build_*.py에서 맞춰 두었다.
 
 uniform sampler2D lit_texture : filter_linear;
 uniform float lit : hint_range(0.0, 1.0) = 0.0;
@@ -11,6 +11,8 @@ uniform float moon_floor = 2.6;
 // 적이 선 자리에 고이는 달빛. 발과 그림자가 또렷이 보이게 한다.
 uniform float moon_pool = 4.6;
 uniform vec2 pool_center = vec2(0.52, 0.645);
+// 불꽃이 그려진 영역. 왼쪽, 위, 오른쪽, 아래(UV).
+uniform vec4 flame_box = vec4(0.38, -0.1, 0.62, 0.073);
 
 vec3 moonlight(vec2 uv) {
 	vec2 away = (uv - pool_center) / vec2(0.36, 0.115);
@@ -22,7 +24,8 @@ vec3 moonlight(vec2 uv) {
 
 void fragment() {
 	// 불꽃이 그려진 곳만 일렁이게 한다.
-	float flame = smoothstep(0.073, 0.043, UV.y) * smoothstep(0.38, 0.45, UV.x) * smoothstep(0.62, 0.55, UV.x);
+	vec2 from_edge = min(UV - flame_box.xy, flame_box.zw - UV);
+	float flame = smoothstep(0.0, 0.07, from_edge.x) * smoothstep(0.0, 0.03, from_edge.y);
 	vec2 sway = vec2(sin(TIME * 9.0 + UV.y * 160.0), sin(TIME * 7.0 + UV.x * 90.0)) * vec2(0.006, 0.003) * flame;
 	vec3 off = texture(TEXTURE, UV).rgb;
 	vec3 on = texture(lit_texture, UV + sway).rgb * lit_gain;

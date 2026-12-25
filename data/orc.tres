@@ -5,11 +5,13 @@
 [ext_resource type="Resource" path="res://data/orc_sheet.tres" id="3"]
 [ext_resource type="Resource" path="res://data/orc_strike.tres" id="4"]
 [ext_resource type="Resource" path="res://data/orc_double.tres" id="5"]
+[ext_resource type="Resource" path="res://data/chapter_forest.tres" id="chapter"]
 
 [resource]
 script = ExtResource("1")
 id = &"orc"
 display_name = "오크 전사"
+chapter = ExtResource("chapter")
 posture_max = 12.0
 patterns = Array[ExtResource("2")]([ExtResource("4"), ExtResource("5")])
 sheet = ExtResource("3")

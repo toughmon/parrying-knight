@@ -1,8 +1,8 @@
 class_name Battle
 extends Node2D
-## 전투 진행: 승부(Duel)의 결과를 화면과 소리로 옮기고, 처형 → 봉화 → 다음 적으로 잇는다.
+## 전투 진행: 승부(Duel)의 결과를 화면과 소리로 옮기고, 메인 화면 → 전투 → 처형 → 봉화 → 다음 적으로 잇는다.
 
-enum Phase { READY, FIGHT, BROKEN, EXECUTE, CLEAR, DEFEAT }
+enum Phase { MENU, FIGHT, BROKEN, EXECUTE, CLEAR, DEFEAT }
 
 ## 접점은 화면 높이의 이 비율에 고정된다.
 const CONTACT_HEIGHT := 0.585
@@ -12,6 +12,14 @@ const IGNITE_DELAY_MS := 950.0
 const RESULT_DELAY_MS := 2000.0
 ## 결과 화면을 연타로 넘기지 않게 막는 시간. 재도전은 1초 안에 되어야 한다.
 const RETRY_GUARD_MS := 500.0
+## 배경의 소실선 높이. 메인 화면에서 적은 이 점을 향해 물러나 작게 서 있다.
+const VANISH_HEIGHT := 0.35
+const FEET_HEIGHT := 0.65
+const AFAR := 0.68
+## 메인 화면에서 기사가 내려가 있는 거리. 상대의 이름과 기록을 가리지 않는다.
+const KNIGHT_LOW := 120.0
+## 시작을 누르면 적이 걸어 나오는 시간. 첫 공격보다 짧아야 한다.
+const APPROACH_S := 0.6
 
 @export var tuning: CombatTuning
 @export var enemies: Array[EnemyData] = []
@@ -27,13 +35,16 @@ var clock := CombatClock.new()
 var duel: Duel
 var stats := BattleStats.new()
 var records := RecordBook.new()
-var phase := Phase.READY
-var enemy_index := 0
+var phase := Phase.MENU
+## 미리 정해 두지 않으면, 켤 때 도전할 수 있는 가장 뒤의 적이 된다.
+var enemy_index := -1
 
 var _phase_ms := 0.0
 var _roar_ms := INF
 var _ignited := false
 var _paused := false
+## 적이 다가온 정도. 메인 화면에서는 0, 싸울 때는 1이다.
+var _near := 0.0
 
 @onready var _world: Node2D = $World
 @onready var _stage: Stage = $World/Stage
@@ -42,6 +53,7 @@ var _paused := false
 @onready var _feedback: FeedbackPlayer = $World/Feedback
 @onready var _sfx: Sfx = $Sfx
 @onready var _hud: Hud = $Hud
+@onready var _menu: MainMenu = $MainMenu
 @onready var _panel: TuningPanel = $TuningPanel
 
 
@@ -57,13 +69,16 @@ func _ready() -> void:
 	_panel.enemy_chosen.connect(func(index: int) -> void:
 		enemy_index = index
 		start_round())
-	_hud.tune_pressed.connect(func() -> void:
-		_set_paused(true)
-		_panel.open())
+	_hud.tune_pressed.connect(_open_panel)
+	_hud.menu_pressed.connect(open_menu)
+	_menu.tune_pressed.connect(_open_panel)
+	_menu.start_pressed.connect(tap)
+	_menu.browsed.connect(browse)
 	get_viewport().size_changed.connect(_layout)
+	if enemy_index < 0:
+		enemy_index = records.furthest(enemies)
+	open_menu()
 	_layout()
-	start_round()
-	_wait_for_first_tap()
 
 
 func _tunable_sections() -> Dictionary:
@@ -86,6 +101,54 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_RESUMED:
 			if not _paused:
 				clock.resume()
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			if not _go_back():
+				get_tree().quit()
+
+
+## 안드로이드의 뒤로 가기와 키보드의 Esc. 더 돌아갈 곳이 없으면 false.
+func _go_back() -> bool:
+	if _panel.visible:
+		_panel.close()
+	elif phase != Phase.MENU:
+		open_menu()
+	else:
+		return false
+	return true
+
+
+func _open_panel() -> void:
+	_set_paused(true)
+	_panel.open()
+
+
+## 메인 화면. 도전할 적이 뒤쪽에 서서 기다린다. 이미 이긴 적이면 봉화가 켜져 있다.
+func open_menu() -> void:
+	phase = Phase.MENU
+	_roar_ms = INF
+	_near = 0.0
+	_feedback.reset()
+	_knight.reset()
+	_hud.visible = false
+	_show_opponent()
+	_menu.open()
+
+
+func browse(step: int) -> void:
+	var index := clampi(enemy_index + step, 0, records.furthest(enemies))
+	if phase != Phase.MENU or index == enemy_index:
+		return
+	enemy_index = index
+	_sfx.play(&"swing", -9.0, enemies[index].weapon_pitch)
+	_show_opponent()
+
+
+func _show_opponent() -> void:
+	var enemy := enemies[enemy_index]
+	_stage.set_chapter(enemy.chapter)
+	_stage.reset(records.look(enemy.id).wins > 0)
+	_enemy.setup(enemy)
+	_menu.show_opponent(enemies, enemy_index, records)
 
 
 func start_round() -> void:
@@ -102,39 +165,41 @@ func start_round() -> void:
 	_roar_ms = INF
 	_ignited = false
 	_feedback.reset()
+	_stage.set_chapter(enemy.chapter)
 	_stage.reset()
 	_enemy.setup(enemy)
 	_knight.reset()
+	_menu.close()
+	_hud.visible = true
 	_hud.reset(enemy.display_name, Duel.HEARTS, enemy.phases().size())
 
 
-## 게임을 켠 직후에는 탭할 때까지 적이 공격하지 않는다.
-## 안드로이드가 처음 실행할 때 띄우는 전체 화면 안내에 가려진 채로 맞지 않게 한다.
-func _wait_for_first_tap() -> void:
-	phase = Phase.READY
-	_hud.set_prompt("탭하여 시작")
-
-
-func _begin_fight(now: float) -> void:
-	phase = Phase.FIGHT
-	duel.next_attack_ms = now + Duel.FIRST_ATTACK_DELAY_MS
-	_hud.set_prompt("칼이 맞닿는 순간 탭!")
-
-
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		_go_back()
 	if _paused:
 		return
-	if event is InputEventScreenTouch and event.pressed and not _hud.owns_touch(event.position):
+	# 메인 화면에서는 버튼만 듣는다. 빈 곳을 스쳤다고 싸움이 시작되면 안 된다.
+	if event is InputEventScreenTouch and event.pressed and phase != Phase.MENU and not _hud.owns_touch(event.position):
 		tap()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
-		tap()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_SPACE:
+				tap()
+			KEY_LEFT:
+				browse(-1)
+			KEY_RIGHT:
+				browse(1)
 
 
 func tap() -> void:
 	var now := clock.now_ms()
 	match phase:
-		Phase.READY:
-			_begin_fight(now)
+		Phase.MENU:
+			_sfx.play(&"glint", -6.0)
+			start_round()
+			_hud.appear()
+			_hud.set_prompt("칼이 맞닿는 순간 탭!")
 		Phase.FIGHT:
 			duel.tap(now)
 		Phase.BROKEN:
@@ -142,8 +207,11 @@ func tap() -> void:
 				_begin_execute(now)
 		Phase.CLEAR:
 			if now - _phase_ms > RETRY_GUARD_MS:
-				enemy_index = (enemy_index + 1) % enemies.size()
-				start_round()
+				if enemy_index + 1 < enemies.size():
+					enemy_index += 1
+					start_round()
+				else:
+					open_menu()
 		Phase.DEFEAT:
 			if now - _phase_ms > RETRY_GUARD_MS:
 				start_round()
@@ -169,6 +237,8 @@ func _process(delta: float) -> void:
 	_stage.tick(visual_dt)
 	for figure: Figure in [_enemy, _knight]:
 		figure.set_daylight(_stage.daylight())
+	_near = move_toward(_near, 0.0 if phase == Phase.MENU else 1.0, delta / APPROACH_S)
+	_place_figures()
 	_enemy.tick(now, visual_dt)
 	_knight.tick(now)
 
@@ -255,7 +325,7 @@ func _update_execute(now: float) -> void:
 		phase = Phase.CLEAR
 		_phase_ms = now
 		_hud.show_victory(stats, _submit_record(true))
-		_hud.set_prompt("탭하여 다음 적" if enemy_index + 1 < enemies.size() else "탭하여 처음부터")
+		_hud.set_prompt("탭하여 다음 적" if enemy_index + 1 < enemies.size() else "탭하여 메인으로")
 
 
 func _set_paused(paused: bool) -> void:
@@ -264,6 +334,16 @@ func _set_paused(paused: bool) -> void:
 		clock.pause()
 	else:
 		clock.resume()
+
+
+## 물러나 있을 때는 소실선 쪽으로 줄여, 발이 바닥을 딛은 채 멀리 서 있게 한다.
+func _place_figures() -> void:
+	var near := smoothstep(0.0, 1.0, _near)
+	var grow := lerpf(AFAR, 1.0, near)
+	var vanish := Vector2(0, get_viewport_rect().size.y * (VANISH_HEIGHT - CONTACT_HEIGHT))
+	_enemy.scale = Vector2.ONE * grow
+	_enemy.position = vanish * (1.0 - grow)
+	_knight.position.y = KNIGHT_LOW * (1.0 - near)
 
 
 func _layout() -> void:
@@ -276,4 +356,5 @@ func _layout() -> void:
 	if OS.has_feature("mobile"):
 		safe_top = DisplayServer.get_display_safe_area().position.y * size.y / DisplayServer.window_get_size().y
 	_hud.layout(size, origin.y, safe_top)
+	_menu.layout(size, size.y * lerpf(VANISH_HEIGHT, FEET_HEIGHT, AFAR), safe_top)
 	_panel.layout(safe_top)

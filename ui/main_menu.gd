@@ -1,0 +1,174 @@
+class_name MainMenu
+extends CanvasLayer
+## 메인 화면. 전투와 같은 무대 위에 제목과 다음 상대를 띄운다.
+## 시작을 누르면 글자만 걷히고, 뒤에 서 있던 적이 그대로 걸어 나온다.
+
+signal start_pressed
+## 상대를 바꾼다. -1은 앞, 1은 뒤.
+signal browsed(step: int)
+signal tune_pressed
+
+const FRAME := preload("res://assets/sprites/ui_button.png")
+const TITLE_SHADER := preload("res://ui/title.gdshader")
+const TITLE := "패링 나이트"
+const TITLE_PX := 206
+## 갈라진 제목의 아래쪽이 미끄러진 거리.
+const TITLE_SLIP := Vector2(12, 9)
+const PIP_GAP := 62.0
+
+var _root := Control.new()
+var _title: Array[Label] = []
+var _tagline := Hud.label(44, Hud.PALE)
+var _chapter := Hud.label(42, Hud.PALE)
+var _pips := Control.new()
+var _name := Hud.label(88, Color.WHITE)
+var _record := Hud.label(38, Hud.PALE)
+var _previous := _arrow(-1)
+var _next := _arrow(1)
+var _start := Button.new()
+var _tune := Hud.corner_button("조절")
+
+## 이 챕터의 적마다 이겼는지, 그중 몇 번째를 보고 있는지, 몇 번째까지 도전할 수 있는지.
+var _beaten: Array[bool] = []
+var _current := 0
+var _open_until := 0
+var _time := 0.0
+var _fade: Tween
+
+
+func _ready() -> void:
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	for side: float in [1.0, -1.0]:
+		var half := Hud.label(TITLE_PX, Color.WHITE)
+		half.text = TITLE
+		half.add_theme_constant_override("outline_size", 26)
+		var paint := ShaderMaterial.new()
+		paint.shader = TITLE_SHADER
+		paint.set_shader_parameter(&"side", side)
+		half.material = paint
+		_title.append(half)
+	_tagline.text = "패링의 불꽃으로 어둠을 밝혀라"
+	_start.text = "결투 시작"
+	_start.focus_mode = Control.FOCUS_NONE
+	_start.add_theme_font_size_override("font_size", 70)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		_start.add_theme_color_override(state, Hud.GOLD)
+	for state: String in ["normal", "hover", "pressed"]:
+		_start.add_theme_stylebox_override(state, _frame(Color(1.7, 1.5, 1.3) if state == "pressed" else Color(1.35, 1.35, 1.35)))
+	_start.pressed.connect(start_pressed.emit)
+	_tune.pressed.connect(tune_pressed.emit)
+	_pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pips.draw.connect(_draw_pips)
+	for control: Control in [_title[1], _title[0], _tagline, _chapter, _pips, _name, _record, _previous, _next, _start, _tune]:
+		_root.add_child(control)
+
+
+static func _frame(tint: Color) -> StyleBoxTexture:
+	var box := StyleBoxTexture.new()
+	box.texture = FRAME
+	box.set_texture_margin_all(46)
+	box.modulate_color = tint
+	return box
+
+
+func _arrow(step: int) -> Button:
+	var button := Button.new()
+	button.flat = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(browsed.emit.bind(step))
+	button.draw.connect(func() -> void:
+		var center := button.size / 2.0
+		var points := PackedVector2Array([Vector2(-13 * step, -32), Vector2(15 * step, 0), Vector2(-13 * step, 32)])
+		for i in points.size():
+			points[i] += center
+		button.draw_polyline(points, Color(0.02, 0.027, 0.05, 0.85), 22.0, true)
+		button.draw_polyline(points, Hud.GOLD if button.button_pressed else Hud.PALE, 10.0, true))
+	return button
+
+
+## feet_y는 뒤에 서 있는 적의 발이 놓인 높이.
+func layout(size: Vector2, feet_y: float, safe_top: float) -> void:
+	var title := Rect2(0, safe_top + 118, size.x, 250)
+	for i in _title.size():
+		Hud.place(_title[i], Rect2(title.position + TITLE_SLIP * i, title.size))
+		(_title[i].material as ShaderMaterial).set_shader_parameter(&"size", title.size)
+	Hud.place(_tagline, Rect2(0, title.end.y - 8, size.x, 60))
+	Hud.place(_tune, Rect2(size.x - 160, safe_top + 14, 130, 62))
+	Hud.place(_chapter, Rect2(0, feet_y + 22, size.x, 54))
+	Hud.place(_name, Rect2(170, feet_y + 74, size.x - 340, 104))
+	Hud.place(_record, Rect2(0, feet_y + 178, size.x, 50))
+	Hud.place(_pips, Rect2(0, feet_y + 236, size.x, 44))
+	Hud.place(_previous, Rect2(20, feet_y + 46, 150, 160))
+	Hud.place(_next, Rect2(size.x - 170, feet_y + 46, 150, 160))
+	Hud.place(_start, Rect2(size.x / 2.0 - 320, size.y - 300, 640, 176))
+
+
+func open() -> void:
+	visible = true
+	_set_enabled(true)
+	_fade_to(1.0, 0.3)
+
+
+func close() -> void:
+	_set_enabled(false)
+	_fade_to(0.0, 0.2)
+	_fade.tween_callback(func() -> void: visible = false)
+
+
+func _fade_to(alpha: float, seconds: float) -> void:
+	if _fade:
+		_fade.kill()
+	_fade = create_tween()
+	_fade.tween_property(_root, "modulate:a", alpha, seconds)
+
+
+## 걷히는 동안에는 눌리지 않아야 한다. 이미 싸움이 시작됐다.
+func _set_enabled(enabled: bool) -> void:
+	for button: Button in [_previous, _next, _start, _tune]:
+		button.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
+
+
+func show_opponent(enemies: Array[EnemyData], index: int, records: RecordBook) -> void:
+	var enemy := enemies[index]
+	var furthest := records.furthest(enemies)
+	var record := records.look(enemy.id)
+	_chapter.text = "%s · %s" % [enemy.chapter.title, enemy.chapter.place]
+	_name.text = enemy.display_name
+	if record.wins > 0:
+		_record.text = "승리 %d번 · 최고 Perfect %d%%" % [record.wins, roundi(record.best_perfect * 100.0)]
+	elif record.tries > 0:
+		_record.text = "도전 %d번 · 최고 %d%%까지 무너뜨렸다" % [record.tries, roundi(record.best_progress * 100.0)]
+	else:
+		_record.text = "첫 도전"
+	_beaten.clear()
+	for i in enemies.size():
+		if enemies[i].chapter != enemy.chapter:
+			continue
+		if i == index:
+			_current = _beaten.size()
+		if i <= furthest:
+			_open_until = _beaten.size()
+		_beaten.append(records.look(enemies[i].id).wins > 0)
+	_previous.visible = index > 0
+	_next.visible = index < furthest
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_time += delta
+	_start.self_modulate = Color.WHITE.darkened(0.12 + 0.12 * sin(_time * 3.0))
+	_pips.queue_redraw()
+
+
+## 챕터의 적을 마름모로 보여 준다. 이긴 적은 금색으로 차고, 아직 만나지 못한 적은 흐리다. 보스는 크다.
+func _draw_pips() -> void:
+	for i in _beaten.size():
+		var center := Vector2(_pips.size.x / 2.0 + (i - (_beaten.size() - 1) / 2.0) * PIP_GAP, _pips.size.y / 2.0)
+		var radius := 17.0 if i == _beaten.size() - 1 else 13.0
+		var edge := Color(Hud.PALE, 1.0 if i <= _open_until else 0.3)
+		Hud.draw_diamond(_pips, center, radius, Hud.GOLD if _beaten[i] else Color(0.02, 0.028, 0.055, 0.8), edge)
+		if i == _current:
+			Hud.draw_diamond(_pips, center, radius + 9.0, Color.TRANSPARENT, Hud.GOLD)

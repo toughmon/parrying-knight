@@ -3,6 +3,7 @@ extends CanvasLayer
 ## 균형 게이지, 하트, 공명, 판정 글자, 콤보, 결과 화면.
 
 signal tune_pressed
+signal menu_pressed
 
 const GAUGE := preload("res://assets/sprites/ui_gauge.png")
 const RING := preload("res://assets/sprites/ui_ring.png")
@@ -20,17 +21,18 @@ const PALE := Color(0.72, 0.8, 0.95)
 const RED := Color(0.95, 0.36, 0.38)
 
 var _root := Control.new()
-var _name := _label(46, PALE)
+var _name := label(46, PALE)
 var _bar := Control.new()
 var _hearts := Control.new()
 var _ring := Control.new()
-var _judgement := _label(64, GOLD)
+var _judgement := label(64, GOLD)
 var _combo := Control.new()
-var _resonance := _label(92, GOLD)
-var _resonance_caption := _label(34, PALE)
-var _prompt := _label(58, GOLD)
-var _result := _label(50, PALE)
-var _tune := Button.new()
+var _resonance := label(92, GOLD)
+var _resonance_caption := label(34, PALE)
+var _prompt := label(58, GOLD)
+var _result := label(50, PALE)
+var _tune := corner_button("조절")
+var _menu := corner_button("메인")
 
 var _posture := 1.0
 var _posture_shown := 1.0
@@ -60,49 +62,57 @@ func _ready() -> void:
 	panel.set_corner_radius_all(18)
 	panel.set_content_margin_all(44)
 	_result.add_theme_stylebox_override("normal", panel)
-	_tune.text = "조절"
-	_tune.add_theme_font_size_override("font_size", 38)
-	_tune.focus_mode = Control.FOCUS_NONE
 	_tune.pressed.connect(tune_pressed.emit)
+	_menu.pressed.connect(menu_pressed.emit)
 	_bar.draw.connect(_draw_bar)
 	_hearts.draw.connect(_draw_hearts)
 	_ring.draw.connect(_draw_ring)
 	_combo.draw.connect(_draw_combo)
 	for control: Control in [_bar, _hearts, _ring, _combo]:
 		control.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for control: Control in [_bar, _name, _hearts, _ring, _judgement, _combo, _resonance, _resonance_caption, _prompt, _result, _tune]:
+	for control: Control in [_bar, _name, _hearts, _ring, _judgement, _combo, _resonance, _resonance_caption, _prompt, _result, _tune, _menu]:
 		_root.add_child(control)
 
 
-static func _label(font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color(0.02, 0.027, 0.05, 0.85))
-	label.add_theme_constant_override("outline_size", 14)
-	return label
+static func label(font_size: int, color: Color) -> Label:
+	var made := Label.new()
+	made.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	made.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	made.add_theme_font_size_override("font_size", font_size)
+	made.add_theme_color_override("font_color", color)
+	made.add_theme_color_override("font_outline_color", Color(0.02, 0.027, 0.05, 0.85))
+	made.add_theme_constant_override("outline_size", 14)
+	return made
+
+
+## 화면 위쪽 구석의 작은 버튼.
+static func corner_button(text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.add_theme_font_size_override("font_size", 38)
+	button.focus_mode = Control.FOCUS_NONE
+	return button
 
 
 func layout(size: Vector2, contact_y: float, safe_top: float) -> void:
-	_place(_name, Rect2(200, safe_top + 20, size.x - 400, 56))
-	_place(_bar, Rect2(130, safe_top + 78, size.x - 260, 104))
-	_place(_tune, Rect2(size.x - 160, safe_top + 14, 130, 62))
-	_place(_judgement, Rect2(20, contact_y + 60, 380, 90))
+	place(_name, Rect2(200, safe_top + 20, size.x - 400, 56))
+	place(_bar, Rect2(130, safe_top + 78, size.x - 260, 104))
+	place(_tune, Rect2(size.x - 160, safe_top + 14, 130, 62))
+	place(_menu, Rect2(30, safe_top + 14, 130, 62))
+	place(_judgement, Rect2(20, contact_y + 60, 380, 90))
 	# 무기의 섬광보다 아래, 접점의 불꽃보다 위. 다음 공격의 신호를 가리지 않는다.
-	_place(_combo, Rect2(0, contact_y - 560, size.x, 380))
-	_place(_prompt, Rect2(240, size.y - 170, size.x - 480, 90))
+	place(_combo, Rect2(0, contact_y - 560, size.x, 380))
+	place(_prompt, Rect2(240, size.y - 170, size.x - 480, 90))
 	var ring := Rect2(34, size.y - RING_PX - 50, RING_PX, RING_PX)
-	_place(_ring, ring)
-	_place(_resonance, ring)
-	_place(_resonance_caption, Rect2(34, ring.position.y - 46, RING_PX, 44))
-	_place(_hearts, Rect2(size.x - 34 - HEART_PX * Duel.HEARTS, size.y - 160, HEART_PX * Duel.HEARTS, HEART_PX))
+	place(_ring, ring)
+	place(_resonance, ring)
+	place(_resonance_caption, Rect2(34, ring.position.y - 46, RING_PX, 44))
+	place(_hearts, Rect2(size.x - 34 - HEART_PX * Duel.HEARTS, size.y - 160, HEART_PX * Duel.HEARTS, HEART_PX))
 	_result_center = Vector2(size.x / 2.0, contact_y - 400)
 
 
-static func _place(control: Control, rect: Rect2) -> void:
+static func place(control: Control, rect: Rect2) -> void:
 	control.position = rect.position
 	control.size = rect.size
 	control.pivot_offset = rect.size / 2.0
@@ -110,7 +120,7 @@ static func _place(control: Control, rect: Rect2) -> void:
 
 ## 이 위치의 터치는 패링이 아니라 버튼 입력이다.
 func owns_touch(at: Vector2) -> bool:
-	return _tune.get_global_rect().grow(20).has_point(at)
+	return _tune.get_global_rect().grow(20).has_point(at) or _menu.get_global_rect().grow(20).has_point(at)
 
 
 func reset(enemy_name: String, hearts: int, phases := 1) -> void:
@@ -128,6 +138,12 @@ func reset(enemy_name: String, hearts: int, phases := 1) -> void:
 		control.visible = true
 	set_resonance(0)
 	set_prompt("")
+
+
+## 메인 화면의 글자가 걷히는 동안 서서히 나타난다.
+func appear() -> void:
+	_root.modulate.a = 0.0
+	create_tween().tween_property(_root, "modulate:a", 1.0, 0.45)
 
 
 func set_posture(ratio: float) -> void:
@@ -271,11 +287,16 @@ func _draw_phases() -> void:
 		return
 	for i in _phases:
 		var center := Vector2(_bar.size.x / 2.0 + (i - (_phases - 1) / 2.0) * 46.0, _bar.size.y + 10.0)
-		var diamond := PackedVector2Array([Vector2(0, -15), Vector2(15, 0), Vector2(0, 15), Vector2(-15, 0), Vector2(0, -15)])
-		for j in diamond.size():
-			diamond[j] += center
-		_bar.draw_colored_polygon(diamond.slice(0, 4), PALE if i < _phases_left else Color(0.02, 0.028, 0.055))
-		_bar.draw_polyline(diamond, Color(PALE, 0.8), 3.0, true)
+		draw_diamond(_bar, center, 15.0, PALE if i < _phases_left else Color(0.02, 0.028, 0.055), Color(PALE, 0.8))
+
+
+static func draw_diamond(on: Control, center: Vector2, radius: float, fill: Color, edge: Color) -> void:
+	var points := PackedVector2Array()
+	for corner: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+		points.append(center + corner * radius)
+	if fill.a > 0.0:
+		on.draw_colored_polygon(points.slice(0, 4), fill)
+	on.draw_polyline(points, edge, 3.0, true)
 
 
 func _draw_drained(fill: Rect2, ratio: float, color: Color) -> void:

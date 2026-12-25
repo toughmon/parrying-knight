@@ -24,6 +24,7 @@
 [ext_resource type="Script" path="res://feedback/sfx.gd" id="sfx"]
 [ext_resource type="Script" path="res://ui/hud.gd" id="hud"]
 [ext_resource type="Script" path="res://ui/tuning_panel.gd" id="panel"]
+[ext_resource type="Script" path="res://ui/main_menu.gd" id="menu"]
 
 [node name="Battle" type="Node2D"]
 script = ExtResource("battle")
@@ -57,6 +58,10 @@ script = ExtResource("sfx")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 script = ExtResource("hud")
+
+[node name="MainMenu" type="CanvasLayer" parent="."]
+layer = 2
+script = ExtResource("menu")
 
 [node name="TuningPanel" type="CanvasLayer" parent="."]
 layer = 10

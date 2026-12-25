@@ -5,11 +5,13 @@
 [ext_resource type="Resource" path="res://data/goblin_sheet.tres" id="3"]
 [ext_resource type="Resource" path="res://data/goblin_strike.tres" id="4"]
 [ext_resource type="Resource" path="res://data/goblin_double.tres" id="5"]
+[ext_resource type="Resource" path="res://data/chapter_gate.tres" id="chapter"]
 
 [resource]
 script = ExtResource("1")
 id = &"goblin"
 display_name = "고블린 쌍검꾼"
+chapter = ExtResource("chapter")
 posture_max = 15.0
 patterns = Array[ExtResource("2")]([ExtResource("4"), ExtResource("5")])
 sheet = ExtResource("3")

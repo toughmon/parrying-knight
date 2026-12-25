@@ -6,11 +6,13 @@
 [ext_resource type="Resource" path="res://data/lamia_double.tres" id="4"]
 [ext_resource type="Resource" path="res://data/lamia_delay.tres" id="5"]
 [ext_resource type="Resource" path="res://data/lamia_enraged.tres" id="6"]
+[ext_resource type="Resource" path="res://data/chapter_forest.tres" id="chapter"]
 
 [resource]
 script = ExtResource("1")
 id = &"lamia"
 display_name = "라미아"
+chapter = ExtResource("chapter")
 posture_max = 18.0
 patterns = Array[ExtResource("2")]([ExtResource("4"), ExtResource("5")])
 sheet = ExtResource("3")

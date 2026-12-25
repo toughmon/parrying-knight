@@ -6,6 +6,7 @@ config_version=5
 config/name="Parrying Knight"
 config/version="0.1.0"
 run/main_scene="res://combat/battle.tscn"
+config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.02, 0.027, 0.051, 1)
 boot_splash/show_image=false

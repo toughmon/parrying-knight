@@ -1,21 +1,20 @@
 class_name Stage
 extends Node2D
-## 무너진 성문과 봉화. 처형에 성공하면 봉화가 켜지고 밝은 상태로 남는다.
+## 챕터의 배경과 봉화. 처형에 성공하면 봉화가 켜지고 밝은 상태로 남는다.
 
-const GATE_OFF := preload("res://assets/sprites/gate_off.webp")
-const GATE_ON := preload("res://assets/sprites/gate_on.webp")
 const GATE_SHADER := preload("res://actors/gate.gdshader")
 const MIST_SHADER := preload("res://actors/mist.gdshader")
 
 const DARK := Color(0.075, 0.095, 0.17)
 const LIT := Color(0.42, 0.37, 0.37)
 const FOG := Color(0.016, 0.026, 0.06)
-## 그림 위에서 봉화 불꽃의 위치.
-const BEACON := Vector2(579, 82)
 const IGNITE_S := 0.9
 ## 화면이 흔들려도 가장자리가 드러나지 않게 남기는 여유.
 const MARGIN := 40.0
 
+var _chapter: ChapterData
+var _screen := Vector2.ZERO
+var _origin := Vector2.ZERO
 var _ambient := CanvasModulate.new()
 var _gate := Sprite2D.new()
 var _gate_material := ShaderMaterial.new()
@@ -31,8 +30,6 @@ func _ready() -> void:
 	_ambient.color = DARK
 	add_child(_ambient)
 	_gate_material.shader = GATE_SHADER
-	_gate_material.set_shader_parameter(&"lit_texture", GATE_ON)
-	_gate.texture = GATE_OFF
 	_gate.centered = false
 	_gate.material = _gate_material
 	add_child(_gate)
@@ -82,15 +79,36 @@ static func _make_fog() -> GradientTexture2D:
 
 ## 원점이 접점이므로 화면 크기와 접점의 화면 위치로 배경을 맞춘다.
 func layout(size: Vector2, origin: Vector2) -> void:
-	var picture := _gate.texture.get_size()
-	var fit := maxf((size.x + MARGIN * 2.0) / picture.x, (size.y + MARGIN * 2.0) / picture.y)
-	_gate.scale = Vector2.ONE * fit
-	_gate.position = Vector2(-picture.x * fit / 2.0, -origin.y - MARGIN)
-	_light.position = _gate.position + BEACON * fit
+	_screen = size
+	_origin = origin
+	_fit_picture()
 	_mist.position = Vector2(-size.x / 2.0 - MARGIN, -130)
 	_mist.scale = Vector2(size.x + MARGIN * 2.0, 560) / 256.0
 	_fog.position = Vector2(-size.x / 2.0 - MARGIN, 20)
 	_fog.scale = Vector2((size.x + MARGIN * 2.0) / 4.0, (size.y - origin.y + MARGIN) / 256.0)
+
+
+func set_chapter(chapter: ChapterData) -> void:
+	if chapter == _chapter:
+		return
+	_chapter = chapter
+	_gate.texture = chapter.dark
+	_gate_material.set_shader_parameter(&"lit_texture", chapter.lit)
+	var picture := chapter.dark.get_size()
+	var from := chapter.flame.position / picture
+	var to := chapter.flame.end / picture
+	_gate_material.set_shader_parameter(&"flame_box", Vector4(from.x, from.y, to.x, to.y))
+	_fit_picture()
+
+
+func _fit_picture() -> void:
+	if _chapter == null:
+		return
+	var picture := _chapter.dark.get_size()
+	var fit := maxf((_screen.x + MARGIN * 2.0) / picture.x, (_screen.y + MARGIN * 2.0) / picture.y)
+	_gate.scale = Vector2.ONE * fit
+	_gate.position = Vector2(-picture.x * fit / 2.0, -_origin.y - MARGIN)
+	_light.position = _gate.position + _chapter.beacon * fit
 
 
 ## 봉화가 켜진 정도. 0에서 1까지.
@@ -98,9 +116,10 @@ func daylight() -> float:
 	return 1.0 - pow(1.0 - _lit, 3.0)
 
 
-func reset() -> void:
-	_burning = false
-	_lit = 0.0
+## 봉화를 바로 끄거나, 이미 켜져 있던 것으로 둔다.
+func reset(burning := false) -> void:
+	_burning = burning
+	_lit = 1.0 if burning else 0.0
 
 
 func ignite() -> void:

@@ -9,6 +9,8 @@ const LABELS := {
 ## 기록을 저장할 때 쓰는 이름. 바꾸면 기록이 새로 시작된다.
 @export var id := &""
 @export var display_name := ""
+## 싸우는 무대. 보스의 뒤 단계에는 비워 둔다.
+@export var chapter: ChapterData
 @export_range(3, 90, 3) var posture_max := 12.0
 ## 첫 공격은 항상 맨 앞의 것이고, 그 뒤로는 섞여 나온다.
 @export var patterns: Array[AttackPattern] = []

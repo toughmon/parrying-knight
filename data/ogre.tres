@@ -6,11 +6,13 @@
 [ext_resource type="Resource" path="res://data/ogre_strike.tres" id="4"]
 [ext_resource type="Resource" path="res://data/ogre_delay.tres" id="5"]
 [ext_resource type="Resource" path="res://data/ogre_enraged.tres" id="6"]
+[ext_resource type="Resource" path="res://data/chapter_gate.tres" id="chapter"]
 
 [resource]
 script = ExtResource("1")
 id = &"ogre"
 display_name = "성문지기 오우거"
+chapter = ExtResource("chapter")
 posture_max = 18.0
 patterns = Array[ExtResource("2")]([ExtResource("4"), ExtResource("5")])
 sheet = ExtResource("3")

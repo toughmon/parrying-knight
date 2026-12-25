@@ -137,7 +137,8 @@ def cut_ui() -> None:
     image = load("ui/ui-parts.png")
     rgba = key_out(image, near=7, far=20, min_hole=400, min_flat=0.4)
     for name, (x, y, w, h) in {
-            "gauge": (66, 266, 726, 144), "ring": (480, 448, 324, 324), "heart": (296, 888, 180, 180)}.items():
+            "gauge": (66, 266, 726, 144), "ring": (480, 448, 324, 324), "heart": (296, 888, 180, 180),
+            "button": (886, 474, 566, 248)}.items():
         solid = np.pad(rgba[y:y + h, x:x + w, 3] > 60, 8)
         shape = ndimage.binary_closing(solid, iterations=6)
         shape = ndimage.binary_opening(ndimage.binary_fill_holes(shape), iterations=2)[8:-8, 8:-8]
@@ -148,6 +149,9 @@ def cut_ui() -> None:
             part[..., 3] *= np.clip(np.hypot(xx - 161.0, yy - 161.0) - 112.0, 0.0, 1.0)
         if name == "heart":
             part[..., :3] = teal_to_red(part[..., :3])
+        if name == "button":
+            # 늘려 쓰는 틀이라 모서리 두께를 버튼 크기에 맞춘다.
+            part = np.asarray(Image.fromarray(part.round().astype(np.uint8), "RGBA").resize((w * 7 // 10, h * 7 // 10), Image.LANCZOS)).astype(np.float32)
         save(part, f"ui_{name}.png")
 
 

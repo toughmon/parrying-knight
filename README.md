@@ -2,7 +2,7 @@
 
 적의 공격이 닿는 순간 탭해서 막아 내는 세로화면 원버튼 게임. Godot 4.7.2, GDScript.
 
-현재 단계는 **M1 깊이**다. 챕터 1의 해골 병사, 고블린 쌍검꾼, 망령 기사, 보스 성문지기 오우거를 이기면 챕터 2의 오크 전사, 리자드맨 창병, 늑대인간, 보스 라미아가 이어서 나온다. 기획은 [docs/GDD.md](docs/GDD.md), 아트 프롬프트는 [docs/DESIGN_PROMPTS.md](docs/DESIGN_PROMPTS.md), 효과음 출처는 [assets/audio/CREDITS.md](assets/audio/CREDITS.md)에 있다.
+현재 단계는 **M1 깊이**다. 챕터 1의 해골 병사, 고블린 쌍검꾼, 망령 기사, 보스 성문지기 오우거를 이기면 챕터 2의 오크 전사, 리자드맨 창병, 늑대인간, 보스 라미아가 이어서 나온다. 메인 화면에서 도전해 본 적을 골라 바로 싸울 수도 있다. 기획은 [docs/GDD.md](docs/GDD.md), 아트 프롬프트는 [docs/DESIGN_PROMPTS.md](docs/DESIGN_PROMPTS.md), 효과음 출처는 [assets/audio/CREDITS.md](assets/audio/CREDITS.md)에 있다.
 
 ## 실행
 
@@ -35,6 +35,7 @@ godot --headless --path . -s res://tests/run_tests.gd
 | `chapter1/monsters/` | 챕터 1 적의 자세 시트와 무기 |
 | `chapter1/background/` | 챕터 1 배경(무너진 성문) |
 | `chapter2/monsters/` | 챕터 2 적의 자세 시트. 라미아는 단계마다 하나씩 |
+| `chapter2/background/` | 챕터 2 배경(잿빛 숲). 봉화가 꺼진 그림만 있다 |
 | `knight/` | 기사의 자세 시트와 검 |
 | `fx/`, `ui/` | 모든 챕터가 함께 쓰는 효과와 UI 부품 |
 
@@ -42,7 +43,8 @@ godot --headless --path . -s res://tests/run_tests.gd
 
 ```sh
 python tools/cut_sprites.py   # 캐릭터, 그림자, UI. Pillow, numpy, scipy 필요
-python tools/build_gate.py    # 성문 배경
+python tools/build_gate.py    # 챕터 1 성문 배경
+python tools/build_forest.py  # 챕터 2 숲 배경. 켜진 봉화는 챕터 1의 불꽃으로 만든다
 ```
 
 자세의 위치가 달라졌다면 출력된 영역과 칼날·눈·접점 좌표를 `data/*_sheet.tres`에 옮기고 `cut_sprites.py`를 한 번 더 실행한다. 발밑 그림자를 그 좌표로 만들기 때문이다.
@@ -50,7 +52,7 @@ python tools/build_gate.py    # 성문 배경
 ## 적 추가하기
 
 1. `data/`에 공격(`AttackPattern`)과 자세 시트(`PoseSheet`) 리소스를 만든다.
-2. 둘을 묶은 `EnemyData` 리소스를 만들어 `combat/battle.tscn`의 `enemies`에 넣는다.
+2. 둘을 묶은 `EnemyData` 리소스를 만들어 `combat/battle.tscn`의 `enemies`에 넣는다. `chapter`에는 싸울 무대(`data/chapter_*.tres`)를 고른다. 새 챕터면 이름과 배경 두 장, 봉화 위치를 적은 `ChapterData`를 먼저 만든다.
 3. 보스는 `next_phase`에 다음 단계의 `EnemyData`를, `finale`에 막판 난전을 넣는다. `data/ogre.tres`를 참고한다.
 4. `tests/run_tests.gd`의 `CHAPTERS`에 적의 이름을 넣고 테스트를 돌린다. 승률이 [난이도 곡선](docs/GDD.md#난이도-곡선)을 벗어나면 실패한다.
 

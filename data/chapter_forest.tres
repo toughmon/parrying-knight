@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ChapterData" format=3]
+
+[ext_resource type="Script" path="res://combat/chapter_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/forest_off.webp" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/forest_on.webp" id="3"]
+
+[resource]
+script = ExtResource("1")
+title = "챕터 2"
+place = "잿빛 숲"
+dark = ExtResource("2")
+lit = ExtResource("3")
+beacon = Vector2(577, 740)
+flame = Rect2(440, 540, 276, 280)
