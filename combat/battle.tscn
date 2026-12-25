@@ -32,6 +32,8 @@
 [ext_resource type="Script" path="res://ui/tuning_panel.gd" id="panel"]
 [ext_resource type="Script" path="res://ui/main_menu.gd" id="menu"]
 [ext_resource type="Script" path="res://ui/arrival.gd" id="arrival"]
+[ext_resource type="Script" path="res://ui/forging.gd" id="forging"]
+[ext_resource type="Script" path="res://ui/records_screen.gd" id="records"]
 
 [node name="Battle" type="Node2D"]
 script = ExtResource("battle")
@@ -74,6 +76,14 @@ script = ExtResource("menu")
 [node name="Arrival" type="CanvasLayer" parent="."]
 layer = 3
 script = ExtResource("arrival")
+
+[node name="Forging" type="CanvasLayer" parent="."]
+layer = 3
+script = ExtResource("forging")
+
+[node name="RecordsScreen" type="CanvasLayer" parent="."]
+layer = 4
+script = ExtResource("records")
 
 [node name="TuningPanel" type="CanvasLayer" parent="."]
 layer = 10

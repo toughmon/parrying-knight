@@ -26,7 +26,7 @@ adb install -r build/parrying-knight.apk
 godot --headless --path . -s res://tests/run_tests.gd
 ```
 
-뒤에 `-- play`(판정과 화면), `-- stars`(별과 캐릭터 합류), `-- curve`(적의 난이도), `-- fighters`(캐릭터의 공정함)를 붙이면 그 부분만 돌린다. 넷을 동시에 돌리면 빨리 끝난다.
+뒤에 `-- play`(판정과 화면), `-- stars`(별, 실력 등급, 검 조각, 캐릭터 합류), `-- curve`(적의 난이도), `-- fighters`(캐릭터의 공정함)를 붙이면 그 부분만 돌린다. 넷을 동시에 돌리면 빨리 끝난다.
 
 ## 이미지 다시 자르기
 
@@ -74,9 +74,9 @@ python tools/build_forest.py  # 챕터 3 숲 배경. 켜진 봉화는 챕터 1�
 
 | 폴더 | 내용 |
 |---|---|
-| `combat/` | 판정, 시계, 승부 규칙(`duel.gd`), 전투 진행, 기록 |
+| `combat/` | 판정, 시계, 승부 규칙(`duel.gd`), 전투 진행, 기록(`record_book.gd`), 실력 등급(`skill_log.gd`) |
 | `feedback/` | 화면 정지, 불꽃, 빛, 흔들림, 진동, 소리 |
 | `actors/` | 플레이어 캐릭터, 적, 배경과 셰이더 |
-| `ui/` | 메인 화면, HUD, 조절 패널 |
+| `ui/` | 메인 화면, HUD, 기록 화면, 검 조각과 합류 장면, 조절 패널 |
 | `data/` | 플레이어 캐릭터, 적, 공격, 자세 시트, 타격감 수치 |
 | `tools/` | 이미지 자르기, 배경 만들기 |

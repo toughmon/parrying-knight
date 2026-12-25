@@ -217,6 +217,13 @@ def spread_warden(rgba: np.ndarray) -> np.ndarray:
     return result
 
 
+def cut_sword() -> None:
+    """왕의 검 여섯 단계. 손잡이 끝을 맞춰 같은 너비의 칸에 나란히 놓는다. 칸과 칼끝의 높이는 ui/king_sword.gd가 쓴다."""
+    rgba = key_out(load("knight/knight-sword-stages.png"), near=20, far=44, min_hole=40, min_flat=0.5)
+    cells = [rgba[56:1228, center - 136:center + 136] for center in (192, 501, 805, 1113, 1408, 1712)]
+    save(np.hstack(cells), "sword.png")
+
+
 def cut_ui() -> None:
     """남색 바탕의 UI 부품. 틀과 바탕의 색이 비슷하므로 바깥 윤곽을 찾아 속을 채운다."""
     image = load("ui/ui-parts.png")
@@ -314,6 +321,7 @@ def main() -> None:
     cut_pose_sheet("chapter2/monsters", "lamia", min_hole=14, min_flat=0.25, floors=((625, 670, 36), (1185, 1240, 36)))
     cut_pose_sheet("chapter2/monsters", "lamia_enraged", min_hole=8, min_flat=0.1, floors=((622, 662, 36), (1205, 1262, 36)),
                    retouch=fade_lamia_flame)
+    cut_sword()
     cut_ui()
     for name in ["skeleton", "goblin", "wraith", "ogre", "orc", "lizardman", "werewolf", "lamia", "lamia_enraged"]:
         bake_shadow(name)

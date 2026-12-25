@@ -30,7 +30,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = SIZE
 	visible = false
-	_improved.text = "신기록!"
 	Hud.place(_improved, Rect2(0, 18, SIZE.x, 46))
 	Hud.place(_title, Rect2(0, 60, SIZE.x, 80))
 	for i in CAPTIONS.size():
@@ -46,9 +45,11 @@ func _ready() -> void:
 		add_child(label)
 
 
-func open(enemy_name: String, stats: BattleStats, record: RecordBook.Entry, goal: RecordBook.Goal) -> void:
-	_title.text = with_object(enemy_name) + " 쓰러뜨렸다"
-	_improved.visible = record.improved
+## new_rank는 이번 판에 최고 실력 등급이 올랐으면 그 이름.
+func open(enemy_name: String, stats: BattleStats, record: RecordBook.Entry, goal: RecordBook.Goal, new_rank := "") -> void:
+	_title.text = Korean.with_object(enemy_name) + " 쓰러뜨렸다"
+	_improved.visible = record.improved or new_rank != ""
+	_improved.text = "실력 등급 상승! %s" % new_rank if new_rank else "신기록!"
 	_detail.text = "Perfect %d%%   %s" % [roundi(stats.perfect_ratio() * 100.0), stats.offset_text()]
 	_history.text = "최고 공명 %d · 도전 %d번 · 승리 %d번" % [stats.best_resonance, record.tries, record.wins]
 	_owned = record.stars()
@@ -84,12 +85,6 @@ func _count_goal() -> void:
 		return
 	var filled := clampi(floori((_time - FIRST_S - POP_S) / STEP_S) + 1, 0, _goal.fresh)
 	_goal_count.text = "%d / %d" % [_goal.have - _goal.fresh + filled, _goal.need]
-
-
-## 이름 뒤에 받침에 맞는 조사를 붙인다.
-static func with_object(word: String) -> String:
-	var code := word.unicode_at(word.length() - 1) - 0xAC00
-	return word + ("을" if code >= 0 and code < 11172 and code % 28 != 0 else "를")
 
 
 static func _star_at(index: int) -> Vector2:

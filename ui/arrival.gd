@@ -26,7 +26,7 @@ var _safe_top := 0.0
 var _shade := ColorRect.new()
 var _glow := Sprite2D.new()
 var _hero := Knight.new()
-var _embers := CPUParticles2D.new()
+var _embers := make_embers(Vector2(230, 420))
 var _root := Control.new()
 var _who := Hud.label(50, Hud.PALE)
 var _caption := Hud.label(44, Hud.PALE)
@@ -46,7 +46,6 @@ func _ready() -> void:
 	_glow.material = additive
 	add_child(_glow)
 	add_child(_hero)
-	_setup_embers(additive)
 	add_child(_embers)
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -67,26 +66,31 @@ func _ready() -> void:
 	visible = false
 
 
-func _setup_embers(additive: CanvasItemMaterial) -> void:
-	_embers.emitting = false
-	_embers.one_shot = true
-	_embers.amount = 70
-	_embers.lifetime = 1.8
-	_embers.explosiveness = 0.75
-	_embers.material = additive
-	_embers.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	_embers.emission_rect_extents = Vector2(230, 420)
-	_embers.direction = Vector2.UP
-	_embers.spread = 60.0
-	_embers.gravity = Vector2(0, -160)
-	_embers.initial_velocity_min = 60.0
-	_embers.initial_velocity_max = 420.0
-	_embers.scale_amount_min = 3.0
-	_embers.scale_amount_max = 9.0
+## 한 번 솟았다 사라지는 불티.
+static func make_embers(extents: Vector2) -> CPUParticles2D:
+	var embers := CPUParticles2D.new()
+	embers.emitting = false
+	embers.one_shot = true
+	embers.amount = 70
+	embers.lifetime = 1.8
+	embers.explosiveness = 0.75
+	var additive := CanvasItemMaterial.new()
+	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	embers.material = additive
+	embers.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	embers.emission_rect_extents = extents
+	embers.direction = Vector2.UP
+	embers.spread = 60.0
+	embers.gravity = Vector2(0, -160)
+	embers.initial_velocity_min = 60.0
+	embers.initial_velocity_max = 420.0
+	embers.scale_amount_min = 3.0
+	embers.scale_amount_max = 9.0
 	var fade := Gradient.new()
 	fade.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
 	fade.colors = PackedColorArray([Color(1.0, 0.86, 0.55), Color(1.0, 0.56, 0.2, 0.8), Color(1.0, 0.35, 0.1, 0.0)])
-	_embers.color_ramp = fade
+	embers.color_ramp = fade
+	return embers
 
 
 func layout(size: Vector2, safe_top: float) -> void:

@@ -9,6 +9,7 @@ signal browsed(step: int)
 ## 캐릭터를 바꾼다.
 signal fighter_browsed(step: int)
 signal tune_pressed
+signal records_pressed
 
 const FRAME := preload("res://assets/sprites/ui_button.png")
 const TITLE_SHADER := preload("res://ui/title.gdshader")
@@ -35,6 +36,9 @@ var _fighter_previous := _arrow(-1, fighter_browsed)
 var _fighter_next := _arrow(1, fighter_browsed)
 var _start := Button.new()
 var _tune := Hud.corner_button("조절")
+## 왕의 검이 서 있는 자리. 누르면 기록 화면이 열린다.
+var _sword := Button.new()
+var _sword_caption := Hud.label(36, Hud.PALE)
 
 ## 이 챕터의 적마다 이겼는지, 그중 몇 번째를 보고 있는지, 몇 번째까지 도전할 수 있는지.
 var _beaten: Array[bool] = []
@@ -42,6 +46,7 @@ var _beaten: Array[bool] = []
 var _earned: Array[bool] = [false, false, false]
 ## 고른 캐릭터가 아직 합류하지 않았는가.
 var _locked := false
+var _shards := 0
 var _current := 0
 var _open_until := 0
 var _time := 0.0
@@ -66,12 +71,17 @@ func _ready() -> void:
 	_total.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_start.pressed.connect(start_pressed.emit)
 	_tune.pressed.connect(tune_pressed.emit)
+	_sword.flat = true
+	_sword.focus_mode = Control.FOCUS_NONE
+	_sword.pressed.connect(records_pressed.emit)
+	_sword.draw.connect(_draw_sword)
+	_sword_caption.text = "기록"
 	for control: Control in [_pips, _stars, _total_star]:
 		control.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pips.draw.connect(_draw_pips)
 	_stars.draw.connect(_draw_stars)
 	_total_star.draw.connect(func() -> void: Hud.draw_star(_total_star, _total_star.size / 2.0, 25.0, true))
-	for control: Control in [_title[1], _title[0], _tagline, _chapter, _pips, _name, _stars, _total_star, _total, _previous, _next, _fighter, _style, _fighter_previous, _fighter_next, _start, _tune]:
+	for control: Control in [_sword, _sword_caption, _title[1], _title[0], _tagline, _chapter, _pips, _name, _stars, _total_star, _total, _previous, _next, _fighter, _style, _fighter_previous, _fighter_next, _start, _tune]:
 		_root.add_child(control)
 
 
@@ -122,6 +132,9 @@ func layout(size: Vector2, feet_y: float, safe_top: float) -> void:
 	Hud.place(_total_star, Rect2(30, safe_top + 14, 62, 62))
 	Hud.place(_total, Rect2(102, safe_top + 14, 160, 62))
 	Hud.place(_pips, Rect2(0, feet_y + 236, size.x, 44))
+	# 상대의 왼쪽 빈자리. 어떤 적의 무기도 여기까지는 오지 않는다.
+	Hud.place(_sword, Rect2(24, feet_y - 480, 170, 480))
+	Hud.place(_sword_caption, Rect2(24, feet_y - 34, 170, 46))
 	Hud.place(_previous, Rect2(20, feet_y + 46, 150, 160))
 	Hud.place(_next, Rect2(size.x - 170, feet_y + 46, 150, 160))
 	# 고른 캐릭터의 뒷모습이 보이도록 이름과 버튼은 허리 아래에 둔다.
@@ -153,7 +166,7 @@ func _fade_to(alpha: float, seconds: float) -> void:
 
 ## 걷히는 동안에는 눌리지 않아야 한다. 이미 싸움이 시작됐다.
 func _set_enabled(enabled: bool) -> void:
-	for button: Button in [_previous, _next, _fighter_previous, _fighter_next, _start, _tune]:
+	for button: Button in [_previous, _next, _fighter_previous, _fighter_next, _start, _tune, _sword]:
 		button.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 
 
@@ -176,6 +189,8 @@ func show_opponent(enemies: Array[EnemyData], index: int, records: RecordBook) -
 	_earned = record.stars()
 	_stars.queue_redraw()
 	_total.text = str(records.total_stars(enemies))
+	_shards = records.shards(enemies)
+	_sword.queue_redraw()
 	_beaten.clear()
 	for i in enemies.size():
 		if enemies[i].chapter != enemy.chapter:
@@ -195,6 +210,11 @@ func _process(delta: float) -> void:
 	_time += delta
 	_start.self_modulate = Color(0.5, 0.5, 0.55) if _locked else Color.WHITE.darkened(0.12 + 0.12 * sin(_time * 3.0))
 	_pips.queue_redraw()
+
+
+func _draw_sword() -> void:
+	var foot := Vector2(_sword.size.x / 2.0, _sword.size.y - 40.0)
+	KingSword.draw(_sword, _shards, foot, 420.0, KingSword.STEEL * (1.5 if _sword.button_pressed else 1.0))
 
 
 func _draw_stars() -> void:

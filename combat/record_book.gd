@@ -102,6 +102,27 @@ func goal(fighters: Array[FighterData], enemies: Array[EnemyData], gained := 0) 
 	return made
 
 
+## 챕터의 마지막 적이 보스다.
+static func is_boss(enemies: Array[EnemyData], index: int) -> bool:
+	return index + 1 == enemies.size() or enemies[index + 1].chapter != enemies[index].chapter
+
+
+## 되찾은 왕의 검 조각. 이긴 보스마다 하나다.
+func shards(enemies: Array[EnemyData]) -> int:
+	var count := 0
+	for i in enemies.size():
+		count += int(is_boss(enemies, i) and look(enemies[i].id).wins > 0)
+	return mini(count, KingSword.SHARDS)
+
+
+## 조각이 검에 붙는 장면까지 본 수.
+var forged: int:
+	get:
+		return _file.get_value(PLAYER, "forged", 0)
+	set(count):
+		_write("forged", count)
+
+
 func has_met(fighter: FighterData) -> bool:
 	return fighter.stars == 0 or String(fighter.id) in _met()
 

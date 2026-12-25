@@ -1,8 +1,8 @@
 class_name Battle
 extends Node2D
-## 전투 진행: 승부(Duel)의 결과를 화면과 소리로 옮기고, 메인 화면 → 전투 → 처형 → 봉화 → (새 동료) → 다음 적으로 잇는다.
+## 전투 진행: 승부(Duel)의 결과를 화면과 소리로 옮기고, 메인 화면 → 전투 → 처형 → 봉화 → (검 조각, 새 동료) → 다음 적으로 잇는다.
 
-enum Phase { MENU, FIGHT, BROKEN, EXECUTE, CLEAR, ARRIVAL, DEFEAT }
+enum Phase { MENU, FIGHT, BROKEN, EXECUTE, CLEAR, FORGING, ARRIVAL, DEFEAT }
 
 ## 접점은 화면 높이의 이 비율에 고정된다.
 const CONTACT_HEIGHT := 0.585
@@ -39,12 +39,13 @@ var clock := CombatClock.new()
 var duel: Duel
 var stats := BattleStats.new()
 var records := RecordBook.new()
+var skill := SkillLog.new()
 var phase := Phase.MENU
 ## 미리 정해 두지 않으면, 켤 때 도전할 수 있는 가장 뒤의 적이 된다.
 var enemy_index := -1
 var fighter_index := 0
-## 새 동료를 만난 뒤 다음 적으로 이어 갈지. 아니면 메인 화면으로 간다.
-var _arrived_after_win := false
+## 검 조각이나 새 동료의 장면이 끝난 뒤 다음 적으로 이어 갈지. 아니면 메인 화면으로 간다.
+var _scene_after_win := false
 
 var _phase_ms := 0.0
 var _roar_ms := INF
@@ -54,6 +55,8 @@ var _paused := false
 var _near := 0.0
 var _torch_flash := 0.0
 var _fighter_open := true
+## 방금 끝난 판에서 최고 실력 등급이 올랐는가.
+var _rank_up := false
 
 @onready var _world: Node2D = $World
 @onready var _stage: Stage = $World/Stage
@@ -64,6 +67,8 @@ var _fighter_open := true
 @onready var _hud: Hud = $Hud
 @onready var _menu: MainMenu = $MainMenu
 @onready var _arrival: Arrival = $Arrival
+@onready var _forging: Forging = $Forging
+@onready var _records_screen: RecordsScreen = $RecordsScreen
 @onready var _panel: TuningPanel = $TuningPanel
 
 
@@ -88,8 +93,13 @@ func _ready() -> void:
 	_hud.star_lit.connect(func(order: int) -> void: _sfx.play(&"ring", -7.0, pow(2.0, order * 4.0 / 12.0)))
 	_arrival.revealed.connect(_on_revealed)
 	_arrival.chosen.connect(_on_companion_chosen)
+	_forging.joined.connect(_on_joined)
+	_forging.finished.connect(_after_scene)
 	_menu.tune_pressed.connect(_open_panel)
 	_menu.start_pressed.connect(tap)
+	_menu.records_pressed.connect(func() -> void:
+		_sfx.play(&"glint", -12.0, 0.7)
+		_records_screen.open(records, skill, enemies))
 	_menu.browsed.connect(browse)
 	_menu.fighter_browsed.connect(browse_fighter)
 	get_viewport().size_changed.connect(_layout)
@@ -131,6 +141,10 @@ func _notification(what: int) -> void:
 func _go_back() -> bool:
 	if _panel.visible:
 		_panel.close()
+	elif _records_screen.visible:
+		_records_screen.close()
+	elif phase == Phase.FORGING and not _forging.is_joined():
+		_forging.skip()
 	elif phase == Phase.ARRIVAL and not _arrival.is_revealed():
 		_arrival.skip()
 	elif phase != Phase.MENU:
@@ -146,10 +160,9 @@ func _open_panel() -> void:
 
 
 ## 메인 화면. 도전할 적이 뒤쪽에 서서 기다린다. 이미 이긴 적이면 봉화가 켜져 있다.
-## 별은 모였는데 아직 만나지 못한 동료가 있으면 먼저 만난다.
+## 아직 보지 못한 검 조각이나 새 동료가 있으면 먼저 보여 준다.
 func open_menu() -> void:
-	if records.newcomer(fighters, enemies):
-		_begin_arrival(false)
+	if _begin_scene(false):
 		return
 	phase = Phase.MENU
 	_roar_ms = INF
@@ -159,6 +172,7 @@ func open_menu() -> void:
 	_knight.visible = true
 	_enemy.visible = true
 	_arrival.close()
+	_forging.close()
 	_hud.visible = false
 	_show_opponent()
 	_show_fighter()
@@ -210,10 +224,16 @@ func _restore_fighter() -> void:
 	_show_fighter()
 
 
-## 켜진 봉화를 보고 새 동료가 다가온다.
-func _begin_arrival(after_win: bool) -> void:
-	phase = Phase.ARRIVAL
-	_arrived_after_win = after_win
+## 이기고 나서 보여 줄 장면이 남아 있는가.
+func _has_scene() -> bool:
+	return records.forged < records.shards(enemies) or records.newcomer(fighters, enemies) != null
+
+
+## 켜진 봉화 앞에서, 검 조각이 붙거나 새 동료가 다가온다. 남은 장면이 없으면 false.
+func _begin_scene(after_win: bool) -> bool:
+	if not _has_scene():
+		return false
+	_scene_after_win = after_win
 	_roar_ms = INF
 	_feedback.reset()
 	_stage.set_chapter(enemies[_last_beaten()].chapter)
@@ -224,8 +244,29 @@ func _begin_arrival(after_win: bool) -> void:
 	_knight.visible = false
 	_hud.visible = false
 	_menu.visible = false
+	_arrival.close()
+	_forging.close()
 	_sfx.play(&"swing", -14.0, 0.6)
-	_arrival.open(records.newcomer(fighters, enemies))
+	if records.forged < records.shards(enemies):
+		phase = Phase.FORGING
+		_forging.open(records.forged + 1)
+	else:
+		phase = Phase.ARRIVAL
+		_arrival.open(records.newcomer(fighters, enemies))
+	return true
+
+
+func _on_joined() -> void:
+	records.forged += 1
+	_sfx.play(&"execute", -7.0, 1.25)
+	_sfx.play(&"ring", -5.0, 0.8)
+
+
+func _after_scene() -> void:
+	if _scene_after_win:
+		_move_on()
+	else:
+		open_menu()
 
 
 func _on_revealed() -> void:
@@ -243,10 +284,8 @@ func _on_companion_chosen(try_now: bool) -> void:
 		_show_fighter()
 		start_round()
 		_hud.appear()
-	elif _arrived_after_win:
-		_move_on()
 	else:
-		open_menu()
+		_after_scene()
 
 
 ## 지금 적이나 그 앞에서, 마지막으로 이긴 적.
@@ -257,11 +296,11 @@ func _last_beaten() -> int:
 	return 0
 
 
-## 이긴 뒤에 이어질 곳. 새 동료, 다음 적, 메인 화면 순서로 찾는다.
+## 이긴 뒤에 이어질 곳. 검 조각, 새 동료, 다음 적, 메인 화면 순서로 찾는다.
 func _move_on() -> void:
-	if records.newcomer(fighters, enemies):
-		_begin_arrival(true)
-	elif enemy_index + 1 < enemies.size():
+	if _begin_scene(true):
+		return
+	if enemy_index + 1 < enemies.size():
 		enemy_index += 1
 		start_round()
 	else:
@@ -293,6 +332,7 @@ func start_round() -> void:
 	_enemy.visible = true
 	_menu.close()
 	_arrival.close()
+	_forging.close()
 	_hud.visible = true
 	_hud.reset(enemy.display_name, Duel.HEARTS, enemy.phases().size(), duel.fighter.counter_every)
 
@@ -300,7 +340,7 @@ func start_round() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		_go_back()
-	if _paused:
+	if _paused or _records_screen.visible:
 		return
 	# 메인 화면에서는 버튼만 듣는다. 빈 곳을 스쳤다고 싸움이 시작되면 안 된다.
 	if event is InputEventScreenTouch and event.pressed and phase != Phase.MENU and not _hud.owns_touch(event.position):
@@ -340,6 +380,8 @@ func tap() -> void:
 		Phase.CLEAR:
 			if now - _phase_ms > RETRY_GUARD_MS:
 				_move_on()
+		Phase.FORGING:
+			_forging.skip()
 		Phase.ARRIVAL:
 			_arrival.skip()
 		Phase.DEFEAT:
@@ -371,6 +413,7 @@ func _process(delta: float) -> void:
 	_torch_flash = move_toward(_torch_flash, 0.0, delta * 3.0)
 	_place_figures()
 	_arrival.tick(delta)
+	_forging.tick(delta)
 	_enemy.tick(now, visual_dt)
 	_knight.tick(now)
 
@@ -429,11 +472,13 @@ func _on_ended(won: bool) -> void:
 	phase = Phase.DEFEAT
 	_knight.fall(now)
 	_sfx.play(&"stagger", -6.0, 0.8)
-	_hud.show_defeat(stats, duel.progress(), _submit_record(false), records.goal(fighters, enemies))
+	var record := _submit_record(false)
+	_hud.show_defeat(stats, duel.progress(), record, records.goal(fighters, enemies), skill, _rank_up)
 	_hud.set_prompt("탭하여 다시")
 
 
 func _submit_record(won: bool) -> RecordBook.Entry:
+	_rank_up = skill.submit(stats)
 	return records.submit(enemies[enemy_index].id, won, duel.progress(), stats.perfect_ratio(), stats.hits == 0)
 
 
@@ -457,8 +502,9 @@ func _update_execute(now: float) -> void:
 		phase = Phase.CLEAR
 		_phase_ms = now
 		var record := _submit_record(true)
-		_hud.show_victory(enemies[enemy_index].display_name, stats, record, records.goal(fighters, enemies, record.fresh.count(true)))
-		if records.newcomer(fighters, enemies):
+		_hud.show_victory(enemies[enemy_index].display_name, stats, record, records.goal(fighters, enemies, record.fresh.count(true)),
+				SkillLog.title_of(skill.rank()) if _rank_up else "")
+		if _has_scene():
 			_hud.set_prompt("탭하여 계속")
 		else:
 			_hud.set_prompt("탭하여 다음 적" if enemy_index + 1 < enemies.size() else "탭하여 메인으로")
@@ -497,4 +543,6 @@ func _layout() -> void:
 	_hud.layout(size, origin.y, safe_top)
 	_menu.layout(size, size.y * lerpf(VANISH_HEIGHT, FEET_HEIGHT, AFAR), safe_top)
 	_arrival.layout(size, safe_top)
+	_forging.layout(size, safe_top)
+	_records_screen.layout(size, safe_top)
 	_panel.layout(safe_top)

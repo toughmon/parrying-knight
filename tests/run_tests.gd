@@ -85,6 +85,11 @@ func _test_growth() -> void:
 	_test_arrival()
 	_test_arrival_on_launch()
 	_test_victory_card()
+	_test_rank()
+	_test_skill_days()
+	_test_rank_up_notice()
+	_test_forging()
+	_test_records_screen()
 
 
 func _test_curve() -> void:
@@ -264,6 +269,8 @@ func _records_with(stars: int, met := true) -> RecordBook:
 		var fighter: FighterData = load("res://data/%s.tres" % id)
 		if met and fighter.stars <= book.total_stars(_enemies()):
 			book.meet(fighter)
+	if met:
+		book.forged = book.shards(_enemies())
 	return book
 
 
@@ -433,7 +440,7 @@ func _test_arrival_on_launch() -> void:
 
 func _test_victory_card() -> void:
 	for pair: Array in [["해골 병사", "해골 병사를"], ["고블린 쌍검꾼", "고블린 쌍검꾼을"], ["늑대인간", "늑대인간을"], ["라미아", "라미아를"]]:
-		_check(VictoryCard.with_object(pair[0]) == pair[1], "조사가 받침에 맞아야 한다: %s" % pair[1])
+		_check(Korean.with_object(pair[0]) == pair[1], "조사가 받침에 맞아야 한다: %s" % pair[1])
 	var battle := _battle_from(_records_with(0), 0)
 	battle.tap()
 	_win(battle)
@@ -453,6 +460,129 @@ func _test_victory_card() -> void:
 		battle._process(FRAME)
 	_check(battle._hud._result.text.ends_with("파수꾼까지 별 1개") and not card.visible, "지면 다음 동료까지 남은 별을 알려 줘야 한다")
 	battle.free()
+
+
+## 공격을 차례로 적은 marks로 한 판의 기록을 만든다. 막은 공격은 모두 offset만큼 어긋났다.
+func _stats_of(marks: String, offset := 10.0) -> BattleStats:
+	var stats := BattleStats.new()
+	stats.next_round()
+	stats.marks = marks
+	stats.perfects = marks.count("P")
+	stats.goods = marks.count("G")
+	stats.hits = marks.count("H")
+	for i in stats.perfects + stats.goods:
+		stats.add_offset(offset)
+	return stats
+
+
+func _test_rank() -> void:
+	var skill := SkillLog.new()
+	_check(not skill.submit(_stats_of("P".repeat(19))) and skill.rank() == SkillLog.UNRANKED, "공격 20번 전에는 등급을 매기지 않아야 한다")
+	_check(skill.submit(_stats_of("P")) and skill.rank() == 4, "모두 Perfect면 검성이어야 한다")
+	_check(not skill.submit(_stats_of("H".repeat(100))) and skill.rank() == 0 and skill.best_rank() == 4, "실력이 떨어져도 최고 등급은 남아야 한다")
+	_check(skill.counted() == SkillLog.RECENT and skill.percent() == 0, "최근 100번만 세야 한다")
+	for pair: Array in [[39, 0], [40, 1], [54, 1], [55, 2], [69, 2], [70, 3], [84, 3], [85, 4], [100, 4]]:
+		_check(SkillLog.rank_of(pair[0]) == pair[1], "Perfect %d%%의 등급이 틀렸다" % pair[0])
+	var fighters := SkillLog.RANKS.map(func(rank: Dictionary) -> String: return rank.title)
+	_check(not "기사" in fighters, "등급의 이름이 캐릭터의 이름과 겹치면 안 된다")
+
+
+func _test_skill_days() -> void:
+	var skill := SkillLog.new()
+	skill.submit(_stats_of("PPGH", 20.0), "2026-12-24")
+	skill.submit(_stats_of("PG", -40.0), "2026-12-25")
+	skill.submit(_stats_of("PP", -40.0), "2026-12-25")
+	var days := skill.days(14)
+	_check(days.size() == 2 and days[0].date == "2026-12-24" and days[1].attacks() == 4, "하루의 기록은 하나로 모여야 한다")
+	_check(days[0].percent() == 50 and days[1].percent() == 75 and days[0].mean_offset_ms() == 20.0 and days[1].mean_offset_ms() == -40.0, "날마다 Perfect 비율과 평균 오차를 따로 재야 한다")
+	_check(days[0].offset_squares == 1200.0, "오차가 얼마나 퍼졌는지도 구할 수 있어야 한다")
+	for i in 70:
+		skill.submit(_stats_of("P"), "2027-%02d-%02d" % [1 + i / 28, 1 + i % 28])
+	_check(skill.days(1000).size() == SkillLog.KEEP_DAYS and skill.days(14).size() == 14 and skill.days(1)[0].date == "2027-03-14", "오래된 날부터 지우고 최근 날을 보여 줘야 한다")
+	var battle := _new_battle()
+	_advance_and_tap(battle, 0.0)
+	_advance_and_tap(battle, 80.0)
+	_check(battle.stats.marks == "PG" and battle.stats.round_offsets_ms.size() == 2, "막은 순서대로 남아야 한다: %s" % battle.stats.marks)
+	battle.open_menu()
+	_check(battle.skill.counted() == 0, "싸우다 나온 판은 세지 않아야 한다")
+	battle.free()
+
+
+func _test_rank_up_notice() -> void:
+	var battle := _battle_from(_records_with(0), 1)
+	battle.skill.submit(_stats_of("P".repeat(19)))
+	battle.tap()
+	_win(battle)
+	_check("검성" in battle._hud._card._improved.text and battle._hud._card._improved.visible, "등급이 오르면 결과 화면에서 알려 줘야 한다")
+	battle.tap()
+	while battle.phase == Battle.Phase.FIGHT:
+		battle._process(FRAME)
+	_check("실력 등급 %s · 최근 Perfect %d%%" % [SkillLog.title_of(battle.skill.rank()), battle.skill.percent()] in battle._hud._result.text, "져도 지금 등급을 보여 줘야 한다: %s" % battle._hud._result.text)
+	battle.free()
+
+
+func _test_forging() -> void:
+	var battle := _battle_from(_records_with(0), 3)
+	battle.tap()
+	_win(battle)
+	_check(battle.phase == Battle.Phase.CLEAR and battle._hud._prompt.text == "탭하여 계속" and battle.records.shards(battle.enemies) == 1, "보스를 이기면 검 조각을 하나 얻어야 한다")
+	battle.tap()
+	_check(battle.phase == Battle.Phase.FORGING and battle._forging.visible and battle.records.forged == 0 and not battle._hud.visible, "결과 화면 다음에 조각이 붙는 장면이 나와야 한다")
+	_run_for(battle, 0.4)
+	_touch(battle, Vector2(540, 1000))
+	_check(battle._forging.is_joined() and battle.records.forged == 1, "탭하면 바로 붙어야 한다")
+	_touch(battle, Vector2(540, 1000))
+	_check(battle.phase == Battle.Phase.FORGING, "연타로 장면이 넘어가면 안 된다")
+	_run_for(battle, 0.6)
+	_touch(battle, Vector2(540, 1000))
+	_check(battle.phase == Battle.Phase.FIGHT and battle.enemy_index == 4 and not battle._forging.visible and battle._knight.visible, "한 번 더 탭하면 다음 적으로 가야 한다")
+	battle.open_menu()
+	_check(battle.phase == Battle.Phase.MENU and battle._menu._shards == 1, "이미 본 조각은 다시 나오지 않고, 메인 화면의 검이 길어져야 한다")
+	battle.free()
+	# 조각이 없던 때에 두 보스를 이미 이긴 사람은 하나씩 본 다음, 새 동료를 만난다.
+	var old := _records_with(0)
+	for enemy in _enemies():
+		old.submit(enemy.id, true, 1.0, 0.3)
+	battle = _battle_from(old)
+	for count: int in [1, 2]:
+		_check(battle.phase == Battle.Phase.FORGING and battle._forging._shards == count, "켜면 %d번째 조각이 붙어야 한다" % count)
+		_check(battle._go_back() and battle._forging.is_joined(), "뒤로 가기는 먼저 조각을 붙여야 한다")
+		_run_for(battle, 0.6)
+		battle.tap()
+	_check(battle.phase == Battle.Phase.ARRIVAL, "검 조각 다음에 새 동료를 만나야 한다")
+	battle.free()
+	_check(KingSword.TOPS.size() == KingSword.SHARDS + 1 and KingSword.TEXTURE.get_size() == KingSword.CELL * Vector2(KingSword.SHARDS + 1, 1), "검 그림의 칸이 맞아야 한다")
+
+
+func _test_records_screen() -> void:
+	var battle := _battle_from(_records_with(7))
+	var screen := battle._records_screen
+	battle._menu.records_pressed.emit()
+	_check(screen.visible and screen._rank.text == "-" and "20번 더" in screen._rank_detail.text and battle._records_screen._chart._days.is_empty(), "기록이 없어도 열려야 한다")
+	battle.tap()
+	battle._input(_key(KEY_SPACE))
+	_check(battle._go_back() and not screen.visible, "뒤로 가면 닫혀야 한다")
+	battle.open_menu()
+	battle.skill.submit(_stats_of("P".repeat(47) + "G".repeat(40) + "H".repeat(13), 12.0), "2026-12-24")
+	battle.skill.submit(_stats_of("PPPGH", -8.0), "2026-12-25")
+	battle.records.submit(&"ogre", true, 1.0, 0.5)
+	battle._menu.records_pressed.emit()
+	battle._input(_key(KEY_SPACE))
+	_check(battle.phase == Battle.Phase.MENU, "기록을 보는 동안 싸움이 시작되면 안 된다")
+	_check(screen._rank.text == "검사" and "%d%%" % battle.skill.percent() in screen._rank_detail.text and "숙련까지" in screen._rank_next.text, "등급과 다음 등급까지 남은 비율을 보여 줘야 한다")
+	_check(screen._shards == 1 and screen._shard_count.text == "조각 1 / 5", "검 조각을 보여 줘야 한다")
+	_check(screen._stars_title.text == "별 8 / 24" and screen._chapters.get_child_count() == 2, "챕터마다 별을 보여 줘야 한다")
+	_check("12월 25일" in screen._chart._detail.text and "8ms 빠름" in screen._chart._detail.text, "처음에는 가장 최근 날을 보여 줘야 한다: %s" % screen._chart._detail.text)
+	screen._chart.choose(0)
+	_check("12월 24일" in screen._chart._detail.text and "공격 100번" in screen._chart._detail.text, "고른 날의 기록을 보여 줘야 한다")
+	battle.free()
+
+
+func _key(code: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	return event
 
 
 ## 고른 캐릭터는 다시 켜도 그대로다.
@@ -591,14 +721,19 @@ func _test_full_round() -> void:
 			battle._process(FRAME)
 		_check(battle.phase == Battle.Phase.CLEAR and battle._stage._lit > 0.9, "처형 뒤 봉화가 켜져 있어야 한다")
 		battle.tap()
-		while battle.phase == Battle.Phase.ARRIVAL:
+		while battle.phase in [Battle.Phase.FORGING, Battle.Phase.ARRIVAL]:
+			if battle.phase == Battle.Phase.FORGING:
+				joined.append(&"shard")
+				_run_for(battle, 2.6)
+				battle.tap()
+				continue
 			joined.append(battle._arrival.fighter.id)
 			_run_for(battle, 2.6)
 			battle._arrival._later.pressed.emit()
 		if index + 1 < battle.enemies.size():
 			_check(battle.phase == Battle.Phase.FIGHT and battle._stage._lit == 0.0, "탭하면 바로 다음 판이 시작되어야 한다")
 	_check(battle.phase == Battle.Phase.MENU and battle._stage._lit == 1.0, "마지막 적을 이기면 봉화가 켜진 메인 화면으로 돌아가야 한다")
-	_check(joined == [&"warden", &"rogue", &"valkyrie", &"crimson"], "완벽하게 이기면 동료를 모두 만나야 한다: %s" % [joined])
+	_check(joined == [&"warden", &"rogue", &"shard", &"valkyrie", &"crimson", &"shard"], "완벽하게 이기면 동료를 모두 만나고, 보스마다 검 조각을 찾아야 한다: %s" % [joined])
 	battle.free()
 
 

@@ -257,24 +257,32 @@ func _pop(text: String, color: Color, font_size: int) -> void:
 	_judgement_tween.tween_property(_judgement, "modulate:a", 0.0, 0.25)
 
 
-func show_victory(enemy_name: String, stats: BattleStats, record: RecordBook.Entry, goal: RecordBook.Goal) -> void:
+func show_victory(enemy_name: String, stats: BattleStats, record: RecordBook.Entry, goal: RecordBook.Goal, new_rank := "") -> void:
 	_hide_fight()
-	_card.open(enemy_name, stats, record, goal)
+	_card.open(enemy_name, stats, record, goal, new_rank)
 	_place_prompt()
 
 
-func show_defeat(stats: BattleStats, progress: float, record: RecordBook.Entry, goal: RecordBook.Goal) -> void:
+func show_defeat(stats: BattleStats, progress: float, record: RecordBook.Entry, goal: RecordBook.Goal, skill: SkillLog, rank_up := false) -> void:
 	_hide_fight()
 	_result.visible = true
-	_result.text = "쓰러졌다%s\n\n무너뜨린 균형 %d%%   (최고 %d%%)\nPerfect %d%%   최고 공명 %d\n%s\n도전 %d번%s" % [
+	_result.text = "쓰러졌다%s\n\n무너뜨린 균형 %d%%   (최고 %d%%)\nPerfect %d%%   최고 공명 %d\n%s\n도전 %d번%s%s" % [
 		"\n신기록!" if record.improved else "", roundi(progress * 100.0), roundi(record.best_progress * 100.0),
 		roundi(stats.perfect_ratio() * 100.0), stats.best_resonance, stats.offset_text(), record.tries,
+		_rank_line(skill, rank_up),
 		"\n\n%s까지 별 %d개" % [goal.fighter.display_name, goal.need - goal.have] if goal.fighter else "",
 	]
 	_result.reset_size()
 	_result.position = _result_center - _result.size / 2.0
 	_result.modulate.a = 0.0
 	create_tween().tween_property(_result, "modulate:a", 1.0, 0.25)
+
+
+## 져도 실력이 어디쯤인지는 남는다.
+func _rank_line(skill: SkillLog, rank_up: bool) -> String:
+	if skill.rank() == SkillLog.UNRANKED:
+		return ""
+	return "\n\n%s %s · 최근 Perfect %d%%" % ["실력 등급 상승!" if rank_up else "실력 등급", SkillLog.title_of(skill.rank()), skill.percent()]
 
 
 func _hide_fight() -> void:

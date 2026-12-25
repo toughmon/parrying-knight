@@ -11,6 +11,9 @@ var whiffs := 0
 var best_resonance := 0
 var rounds := 0
 var offsets_ms: Array[float] = []
+## 이번 판의 공격을 차례로 적은 것. Perfect는 P, Good은 G, 피격은 H다.
+var marks := ""
+var round_offsets_ms: Array[float] = []
 
 
 func next_round() -> void:
@@ -20,9 +23,12 @@ func next_round() -> void:
 	hits = 0
 	whiffs = 0
 	best_resonance = 0
+	marks = ""
+	round_offsets_ms.clear()
 
 
 func add_offset(offset_ms: float) -> void:
+	round_offsets_ms.append(offset_ms)
 	offsets_ms.append(offset_ms)
 	if offsets_ms.size() > OFFSET_HISTORY:
 		offsets_ms.pop_front()

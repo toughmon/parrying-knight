@@ -124,10 +124,12 @@ func _on_judged(result: ParryJudge.Result, offset_ms: float) -> void:
 	match result:
 		ParryJudge.Result.PERFECT:
 			stats.perfects += 1
+			stats.marks += "P"
 			posture -= fighter.perfect_damage
 			_resonate(verdict)
 		ParryJudge.Result.GOOD:
 			stats.goods += 1
+			stats.marks += "G"
 			posture -= fighter.good_damage
 			if fighter.good_resonates:
 				_resonate(verdict)
@@ -135,6 +137,7 @@ func _on_judged(result: ParryJudge.Result, offset_ms: float) -> void:
 				resonance = 0
 		ParryJudge.Result.HIT:
 			stats.hits += 1
+			stats.marks += "H"
 			resonance = 0
 			hearts -= 1
 		ParryJudge.Result.WHIFF:
