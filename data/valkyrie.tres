@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="FighterData" format=3]
+
+[ext_resource type="Script" path="res://combat/fighter_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/valkyrie_sheet.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"valkyrie"
+display_name = "발키리"
+style = "Good도 Perfect만큼 깎는다. 반격이 무겁다"
+sheet = ExtResource("2")
+perfect_damage = 2.0
+good_damage = 2.0
+counter_damage = 8.0

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="PoseSheet" format=3]
+
+[ext_resource type="Script" path="res://actors/pose_sheet.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/valkyrie.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+texture = ExtResource("2")
+scale = 1.7
+brightness = 1.05
+contact_frame = 1
+contact = Vector2(1685, 150)
+regions = Array[Rect2]([Rect2(209, 63, 272, 589), Rect2(1301, 11, 475, 636), Rect2(759, 44, 390, 604), Rect2(683, 729, 551, 502), Rect2(144, 682, 447, 546), Rect2(1297, 849, 401, 381)])
+feet = PackedVector2Array(365, 643, 1547, 642, 958, 642, 1000, 1222, 425, 1217, 1590, 1224)
+blades = Array[PackedVector2Array]([PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array()])
+eyes = Array[PackedVector2Array]([PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array()])

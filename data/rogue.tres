@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="FighterData" format=3]
+
+[ext_resource type="Script" path="res://combat/fighter_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/rogue_sheet.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"rogue"
+display_name = "도적"
+style = "한 번은 가볍다. Perfect 두 번이면 반격"
+sheet = ExtResource("2")
+perfect_damage = 2.0
+counter_every = 2
+counter_damage = 4.0

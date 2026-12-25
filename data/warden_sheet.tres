@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="PoseSheet" format=3]
+
+[ext_resource type="Script" path="res://actors/pose_sheet.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/warden.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+texture = ExtResource("2")
+scale = 1.66
+brightness = 0.72
+contact_frame = 1
+contact = Vector2(1420, 205)
+regions = Array[Rect2]([Rect2(170, 37, 343, 646), Rect2(1318, 70, 486, 611), Rect2(712, 66, 495, 616), Rect2(40, 722, 734, 507), Rect2(776, 775, 569, 455), Rect2(1569, 884, 567, 347)])
+feet = PackedVector2Array(340, 675, 1547, 677, 937, 677, 470, 1223, 1067, 1223, 1800, 1290)
+blades = Array[PackedVector2Array]([PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array()])
+eyes = Array[PackedVector2Array]([PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array()])

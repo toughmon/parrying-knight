@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="FighterData" format=3]
+
+[ext_resource type="Script" path="res://combat/fighter_data.gd" id="1"]
+[ext_resource type="Resource" path="res://data/crimson_sheet.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"crimson"
+display_name = "진홍 기사"
+style = "Good은 통하지 않는다. Perfect 세 번이면 반격"
+sheet = ExtResource("2")
+good_damage = 0.0
+counter_every = 3

@@ -11,6 +11,12 @@
 [ext_resource type="Resource" path="res://data/lizardman.tres" id="lizardman"]
 [ext_resource type="Resource" path="res://data/werewolf.tres" id="werewolf"]
 [ext_resource type="Resource" path="res://data/lamia.tres" id="lamia"]
+[ext_resource type="Script" path="res://combat/fighter_data.gd" id="fighter_data"]
+[ext_resource type="Resource" path="res://data/knight.tres" id="fighter_knight"]
+[ext_resource type="Resource" path="res://data/crimson.tres" id="fighter_crimson"]
+[ext_resource type="Resource" path="res://data/rogue.tres" id="fighter_rogue"]
+[ext_resource type="Resource" path="res://data/warden.tres" id="fighter_warden"]
+[ext_resource type="Resource" path="res://data/valkyrie.tres" id="fighter_valkyrie"]
 [ext_resource type="Resource" path="res://data/feedback_options.tres" id="options"]
 [ext_resource type="Resource" path="res://data/feedback_good.tres" id="good"]
 [ext_resource type="Resource" path="res://data/feedback_perfect.tres" id="perfect"]
@@ -30,6 +36,7 @@
 script = ExtResource("battle")
 tuning = ExtResource("tuning")
 enemies = Array[ExtResource("enemy_data")]([ExtResource("skeleton"), ExtResource("goblin"), ExtResource("wraith"), ExtResource("ogre"), ExtResource("orc"), ExtResource("lizardman"), ExtResource("werewolf"), ExtResource("lamia")])
+fighters = Array[ExtResource("fighter_data")]([ExtResource("fighter_knight"), ExtResource("fighter_crimson"), ExtResource("fighter_rogue"), ExtResource("fighter_warden"), ExtResource("fighter_valkyrie")])
 options = ExtResource("options")
 good = ExtResource("good")
 perfect = ExtResource("perfect")

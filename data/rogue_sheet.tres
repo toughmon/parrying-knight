@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="PoseSheet" format=3]
+
+[ext_resource type="Script" path="res://actors/pose_sheet.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/rogue.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+texture = ExtResource("2")
+scale = 1.68
+brightness = 1.15
+contact_frame = 1
+contact = Vector2(1637, 103)
+regions = Array[Rect2]([Rect2(761, 77, 350, 599), Rect2(1288, 42, 444, 633), Rect2(119, 264, 476, 413), Rect2(63, 753, 645, 492), Rect2(741, 697, 475, 557), Rect2(1334, 817, 444, 437)])
+feet = PackedVector2Array(978, 667, 1577, 668, 370, 760, 385, 1240, 975, 1242, 1580, 1228)
+blades = Array[PackedVector2Array]([PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array()])
+eyes = Array[PackedVector2Array]([PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array()])

@@ -1,9 +1,7 @@
 class_name Knight
 extends Figure
-## 부러진 검을 든 기사의 뒷모습.
-
-const SHEET := preload("res://data/knight_sheet.tres")
-const EMBER := Color(1.0, 0.6, 0.24)
+## 플레이어의 뒷모습. 기사 말고 다른 캐릭터도 같은 동작을 자기 자세 시트로 보여 준다.
+## 자세마다 하는 일: WINDUP은 무기를 접점에 대는 순간, HOLD는 맞고 밀려난 모습, RECOIL은 막은 뒤, STRIKE는 반격과 헛침.
 
 const GROUND := Vector2(-70, 1175)
 const FOLLOW_MS := 130.0
@@ -19,11 +17,18 @@ var _since_ms := 0.0
 var _hitstop_ms := 0.0
 var _lock_ms := 0.0
 var _counter := false
+var _ember := Color.TRANSPARENT
 
 
-func _ready() -> void:
-	super()
-	set_sheet(SHEET)
+func setup(fighter: FighterData) -> void:
+	set_sheet(fighter.sheet)
+	_ember = fighter.ember
+	reset()
+
+
+## 메인 화면에서 몸을 비추는 불빛. 윤곽선은 그대로 둔다.
+func set_torch(light: Color) -> void:
+	_body.self_modulate = Color(light, 1.0)
 
 
 func reset() -> void:
@@ -79,7 +84,9 @@ func _view_at(now: float) -> View:
 				t -= COUNTER_MS
 			elif t < FOLLOW_MS:
 				var push := 1.0 - t / FOLLOW_MS
-				return View.new(PoseSheet.Frame.RECOIL, Vector2(-95, 965.0 - 40.0 * push), 0.03 * push, _pop(t, -0.05))
+				# 막은 자리에서 가운데로 돌아온다. 방패처럼 몸이 옆으로 비켜 선 캐릭터도 화면을 벗어나지 않는다.
+				var from := _contact_view().foot
+				return View.new(PoseSheet.Frame.RECOIL, Vector2(from.x * 0.25 - 63.0, from.y + 42.0 - 40.0 * push), 0.03 * push, _pop(t, -0.05))
 			else:
 				t -= FOLLOW_MS
 			return _settle(now, t, Vector2(-85, 1040))
@@ -121,8 +128,8 @@ func _idle(now: float) -> View:
 
 ## 부러진 칼끝에 남은 불씨.
 func _draw_overlay() -> void:
-	if _view == null:
+	if _view == null or _ember.a == 0.0:
 		return
 	var tip := _blade(_view, 0)[1]
-	_overlay.draw_circle(tip, 26.0, Color(EMBER, 0.14))
-	_overlay.draw_circle(tip, 9.0, Color(EMBER, 0.75))
+	_overlay.draw_circle(tip, 26.0, Color(_ember, 0.14))
+	_overlay.draw_circle(tip, 9.0, Color(_ember, 0.75))

@@ -85,7 +85,7 @@ func _load(path := SAVE_PATH) -> void:
 ## 버전 1은 만지지 않은 값까지 모두 저장해서, 난이도 수치는 옛 기본값인지 직접 바꾼 값인지 알 수 없다.
 ## 그래서 새 기본값을 쓴다. 기기마다 다른 입력 지연 보정은 남긴다.
 static func _is_difficulty(resource: Resource, key: StringName) -> bool:
-	return resource is EnemyData or resource is AttackPattern or (resource is CombatTuning and key != &"input_offset_ms")
+	return resource is EnemyData or resource is FighterData or resource is AttackPattern or (resource is CombatTuning and key != &"input_offset_ms")
 
 
 func _reset() -> void:

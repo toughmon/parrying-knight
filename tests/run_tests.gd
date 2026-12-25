@@ -1,5 +1,6 @@
 extends SceneTree
 ## 실행: godot --headless --path . -s res://tests/run_tests.gd
+## 뒤에 "-- play", "-- curve", "-- fighters"를 붙이면 그 부분만 돌린다. 셋을 동시에 돌리면 빨리 끝난다.
 ## 실패가 있으면 종료 코드 1.
 
 const R := ParryJudge.Result
@@ -19,6 +20,8 @@ const BOSS_RATE_MAX := 0.45
 const MAX_DROP := 0.3
 const RELIEF := 0.3
 const MAX_LEAD_CHANGE_MS := 80.0
+## 캐릭터는 강함이 아니라 싸우는 방식이 달라야 한다. 기사와의 승률 차이가 이보다 벌어지면 안 된다.
+const MAX_FIGHTER_GAP := 0.12
 
 var _failures := 0
 var _checks := 0
@@ -33,6 +36,17 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
+	var parts := {"play": _test_play, "curve": _test_curve, "fighters": _test_fighter_balance}
+	var chosen := OS.get_cmdline_user_args()
+	for part: String in parts:
+		if chosen.is_empty() or part in chosen:
+			parts[part].call()
+	print("%d개 확인, 실패 %d개" % [_checks, _failures])
+	quit(1 if _failures or _checks == 0 else 0)
+
+
+## 판정, 화면, 진행. 빠르다.
+func _test_play() -> void:
 	_test_boundaries()
 	_test_whiff_lock()
 	_test_late_tap()
@@ -40,6 +54,9 @@ func _run() -> void:
 	_test_main_menu()
 	_test_menu_opponent()
 	_test_chapter_stage()
+	_test_fighter_choice()
+	_test_fighter_poses()
+	_test_fighter_rules()
 	_test_reacts_on_tap()
 	_test_hitstop_keeps_schedule()
 	_test_full_round()
@@ -58,10 +75,11 @@ func _run() -> void:
 	_test_defeat_and_retry()
 	_test_records()
 	_test_saved_tuning()
+
+
+func _test_curve() -> void:
 	_test_masher_bot()
 	_test_difficulty_curve()
-	print("%d개 확인, 실패 %d개" % [_checks, _failures])
-	quit(1 if _failures else 0)
 
 
 func _check(ok: bool, what: String) -> void:
@@ -222,6 +240,89 @@ func _test_chapter_stage() -> void:
 		var stages := _chapter_enemies(CHAPTERS[i]).map(func(enemy: EnemyData) -> ChapterData: return enemy.chapter)
 		_check(stages.count(stages[0]) == stages.size() and stages[0].title == "챕터 %d" % (i + 1), "같은 챕터의 적은 같은 무대에 서야 한다")
 	battle.free()
+
+
+## 캐릭터는 처음부터 모두 고를 수 있고, 다시 켜도 고른 캐릭터가 그대로다.
+func _test_fighter_choice() -> void:
+	var battle := _waiting_battle()
+	var count := battle.fighters.size()
+	_check(count == 5 and battle.fighters[0].id == &"knight", "기사와 새 캐릭터 넷이 있어야 한다")
+	_check(battle._knight.sheet == battle.fighters[0].sheet, "처음에는 기사여야 한다")
+	battle.browse_fighter(-1)
+	_check(battle.fighter_index == count - 1 and battle._knight.sheet == battle.fighters[-1].sheet, "앞으로 넘기면 마지막 캐릭터로 이어져야 한다")
+	_check(battle._menu._fighter.text == battle.fighters[-1].display_name and battle._menu._style.text == battle.fighters[-1].style, "이름과 싸우는 방식이 보여야 한다")
+	battle.browse_fighter(1)
+	battle._menu._fighter_next.pressed.emit()
+	_check(battle.fighter_index == 1, "화살표로 다음 캐릭터를 골라야 한다")
+	var again: Battle = load("res://combat/battle.tscn").instantiate()
+	again.records = battle.records
+	root.add_child(again)
+	_check(again.fighter_index == 1 and again._knight.sheet == battle.fighters[1].sheet, "다시 켜도 고른 캐릭터여야 한다")
+	_check(again.enemy_index == 0, "캐릭터를 골라도 도전할 수 있는 적은 그대로여야 한다")
+	again.free()
+	battle.tap()
+	_check(battle.duel.fighter == battle.fighters[1] and battle._hud._counter_every == battle.fighters[1].counter_every, "고른 캐릭터의 규칙으로 싸워야 한다")
+	battle.browse_fighter(1)
+	_check(battle.fighter_index == 1, "싸우는 동안에는 바꿀 수 없어야 한다")
+	battle.free()
+
+
+## 누구를 골라도 탭한 프레임에 무기가 접점에 있고, 자세 하나에 옆 자세가 섞여 나오지 않아야 한다.
+func _test_fighter_poses() -> void:
+	for index in 5:
+		var battle := _waiting_battle()
+		battle.fighter_index = index
+		battle._show_fighter()
+		battle.tap()
+		var fighter := battle.fighters[index]
+		for offset: float in [-120.0, 0.0, 90.0]:
+			_advance_and_tap(battle, offset)
+			battle._process(0.0)
+			_check(battle._knight._view.frame == fighter.sheet.contact_frame, "%s: 탭한 프레임에 막는 자세여야 한다" % fighter.display_name)
+			_check(battle._knight._place(battle._knight._view, fighter.sheet.contact).length() < 0.5, "%s: 탭한 프레임에 무기가 접점에 있어야 한다" % fighter.display_name)
+		var regions := fighter.sheet.regions
+		_check(regions.size() == 6 and fighter.sheet.feet.size() == 6 and fighter.sheet.blades.size() == 6, "%s: 자세가 여섯 개여야 한다" % fighter.display_name)
+		_check(regions[fighter.sheet.contact_frame].has_point(fighter.sheet.contact), "%s: 접점이 막는 자세 안에 있어야 한다" % fighter.display_name)
+		for i in regions.size():
+			for other in range(i + 1, regions.size()):
+				_check(not regions[i].intersects(regions[other]), "%s: 자세 %d과 %d의 영역이 겹친다" % [fighter.display_name, i, other])
+		battle.free()
+
+
+func _duel_as(id: String) -> Duel:
+	var duel := Duel.new(load("res://data/ogre.tres"), _bot_tuning, BattleStats.new(), 0.0, load("res://data/%s.tres" % id))
+	duel.posture = 100.0
+	return duel
+
+
+## 균형을 깎은 양과 쌓인 공명, 반격한 횟수를 돌려준다.
+func _strike_as(id: String, results: Array) -> Array:
+	var duel := _duel_as(id)
+	var counters := [0]
+	duel.judged.connect(func(verdict: Duel.Verdict) -> void: counters[0] += int(verdict.counter))
+	for result: R in results:
+		duel._open_hits = [0, 1] as Array[int]
+		duel._on_judged(result, 0.0)
+	return [100.0 - duel.posture, duel.resonance, counters[0]]
+
+
+func _test_fighter_rules() -> void:
+	var p := R.PERFECT
+	var g := R.GOOD
+	var expected := [
+		["knight", [p, p, p, p, p], [21.0, 5, 1]], ["knight", [p, p, g, p], [10.0, 1, 0]],
+		["crimson", [p, p, p], [15.0, 3, 1]], ["crimson", [p, p, g, p], [9.0, 1, 0]],
+		["rogue", [p, p, p, p], [16.0, 4, 2]], ["rogue", [p, g, p], [5.0, 1, 0]],
+		["warden", [g, g, p, g, g], [11.0, 5, 1]], ["warden", [g, g, R.HIT, g], [3.0, 1, 0]],
+		["valkyrie", [p, p, p, p, p], [18.0, 5, 1]], ["valkyrie", [g, p, g], [6.0, 0, 0]],
+	]
+	for row: Array in expected:
+		var got := _strike_as(row[0], row[1])
+		_check(got == row[2], "%s %s: [깎은 균형, 공명, 반격]이 %s여야 하는데 %s" % [row[0], row[1], row[2], got])
+	var defaults := FighterData.new()
+	var knight: FighterData = load("res://data/knight.tres")
+	for key: StringName in FighterData.LABELS:
+		_check(knight.get(key) == defaults.get(key), "기사의 규칙이 기본값이어야 한다: %s" % key)
 
 
 func _test_reacts_on_tap() -> void:
@@ -569,8 +670,8 @@ func _test_records() -> void:
 
 
 ## 게임과 같은 규칙(Duel)으로 한 판을 끝까지 돌린다. next_tap(duel, now)은 다음 탭 시각을 주고, 없으면 INF다.
-func _play(enemy: EnemyData, next_tap: Callable) -> bool:
-	var duel := Duel.new(enemy, _bot_tuning, BattleStats.new(), 0.0)
+func _play(enemy: EnemyData, next_tap: Callable, fighter: FighterData) -> bool:
+	var duel := Duel.new(enemy, _bot_tuning, BattleStats.new(), 0.0, fighter)
 	var now := 0.0
 	while not duel.over:
 		var tap_at: float = next_tap.call(duel, now)
@@ -581,10 +682,10 @@ func _play(enemy: EnemyData, next_tap: Callable) -> bool:
 	return duel.posture <= 0.0
 
 
-func _clear_rate(enemy: EnemyData, count: int, make_bot: Callable) -> float:
+func _clear_rate(enemy: EnemyData, count: int, make_bot: Callable, fighter := FighterData.new()) -> float:
 	var wins := 0
 	for i in count:
-		wins += int(_play(enemy, make_bot.call()))
+		wins += int(_play(enemy, make_bot.call(), fighter))
 	return float(wins) / count
 
 
@@ -611,17 +712,20 @@ func _all_patterns(enemy: EnemyData) -> Array[AttackPattern]:
 
 
 ## 쉬지 않고 누르는 봇. 끝까지 가는 비율이 1% 미만이어야 연타가 정답이 되지 않는다.
-func _test_masher_bot() -> void:
-	var make := func() -> Callable:
+func _masher() -> Callable:
+	return func() -> Callable:
 		var plan := {at = 0.0}
 		return func(_duel: Duel, now: float) -> float:
 			if plan.at <= now:
 				plan.at = now + randf_range(110.0, 170.0)
 			return plan.at
+
+
+func _test_masher_bot() -> void:
 	for i in CHAPTERS.size():
 		var chapter := 1.0
 		for enemy in _chapter_enemies(CHAPTERS[i]):
-			var rate := _clear_rate(enemy, 1500, make)
+			var rate := _clear_rate(enemy, 1500, _masher())
 			chapter *= rate
 			print("연타 봇 · %s: 승률 %.1f%%" % [enemy.display_name, rate * 100.0])
 		print("연타 봇 · 챕터 %d를 내리 이길 확률: %.3f%%" % [i + 1, chapter * 100.0])
@@ -684,6 +788,32 @@ func _test_difficulty_curve() -> void:
 			_check(drop > 0.0 and drop <= MAX_DROP, "챕터 %d는 갑자기 어려워지는 곳 없이 차츰 어려워져야 한다: %s" % [i + 1, rates])
 		last_skill = skill
 		last_boss_rate = rates[-1]
+
+
+## 캐릭터를 바꿔도 난이도 곡선이 그대로여야 하고, 연타로 이기는 캐릭터가 있어도 안 된다.
+func _test_fighter_balance() -> void:
+	var others: Array[FighterData] = []
+	for id: String in ["crimson", "rogue", "warden", "valkyrie"]:
+		others.append(load("res://data/%s.tres" % id))
+	var old_lead := 0.0
+	var widest := {}
+	for chapter in CHAPTERS:
+		var mashed := {}
+		for enemy in _chapter_enemies(chapter):
+			var lead := enemy.patterns[0].glint_lead_ms
+			var bot := _player_bot(chapter.skill_ms, lead if old_lead == 0.0 else old_lead)
+			var knight := _clear_rate(enemy, 1000, bot)
+			for fighter in others:
+				var rate := _clear_rate(enemy, 1000, bot, fighter)
+				_check(absf(rate - knight) <= MAX_FIGHTER_GAP, "%s · %s: 승률 %.0f%%가 기사의 %.0f%%와 너무 다르다" % [fighter.display_name, enemy.display_name, rate * 100.0, knight * 100.0])
+				if absf(rate - knight) > absf(widest.get(fighter.display_name, 0.0)):
+					widest[fighter.display_name] = rate - knight
+				mashed[fighter] = mashed.get(fighter, 1.0) * _clear_rate(enemy, 300, _masher(), fighter)
+			old_lead = lead
+		for fighter: FighterData in mashed:
+			_check(mashed[fighter] < 0.01, "%s: 연타로 챕터를 깨면 안 된다: %.3f" % [fighter.display_name, mashed[fighter]])
+	for name: String in widest:
+		print("캐릭터 · %s: 기사와 승률 차이 최대 %+.0f%%p" % [name, widest[name] * 100.0])
 
 
 ## 기본값을 고치면 조절 패널을 써 본 기기에서도 반영되어야 한다.

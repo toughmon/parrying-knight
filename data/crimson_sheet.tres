@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="PoseSheet" format=3]
+
+[ext_resource type="Script" path="res://actors/pose_sheet.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/crimson.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+texture = ExtResource("2")
+scale = 1.72
+brightness = 1.05
+contact_frame = 1
+contact = Vector2(1650, 140)
+regions = Array[Rect2]([Rect2(170, 91, 331, 584), Rect2(1349, 36, 426, 638), Rect2(762, 89, 381, 585), Rect2(685, 732, 514, 490), Rect2(106, 712, 414, 508), Rect2(1312, 820, 442, 409)])
+feet = PackedVector2Array(345, 664, 1553, 667, 960, 666, 937, 1213, 335, 1213, 1545, 1210)
+blades = Array[PackedVector2Array]([PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array()])
+eyes = Array[PackedVector2Array]([PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array()])

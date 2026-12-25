@@ -46,6 +46,8 @@ var _heart_flash := 0.0
 ## 방금 잃었거나 되찾아 반짝이는 칸.
 var _flashing_heart := 0
 var _resonance_count := 0
+## 공명이 이만큼 쌓이면 반격한다. 캐릭터마다 다르다.
+var _counter_every := 5
 var _time := 0.0
 var _judgement_tween: Tween
 var _combo_tween: Tween
@@ -123,7 +125,8 @@ func owns_touch(at: Vector2) -> bool:
 	return _tune.get_global_rect().grow(20).has_point(at) or _menu.get_global_rect().grow(20).has_point(at)
 
 
-func reset(enemy_name: String, hearts: int, phases := 1) -> void:
+func reset(enemy_name: String, hearts: int, phases: int, counter_every: int) -> void:
+	_counter_every = counter_every
 	_phases = phases
 	_phases_left = phases
 	_name.text = enemy_name
@@ -184,7 +187,7 @@ func set_resonance(count: int) -> void:
 func _pop_combo(count: int) -> void:
 	_hide_combo()
 	_combo.modulate.a = 1.0
-	_combo.scale = Vector2.ONE * (1.7 if count % Duel.COUNTER_EVERY == 0 else 1.4)
+	_combo.scale = Vector2.ONE * (1.7 if count % _counter_every == 0 else 1.4)
 	_combo_tween = create_tween()
 	_combo_tween.tween_property(_combo, "scale", Vector2.ONE, 0.14).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	_combo_tween.tween_interval(0.2)
@@ -209,7 +212,7 @@ func show_verdict(verdict: Duel.Verdict) -> void:
 		ParryJudge.Result.PERFECT:
 			_pop("공명 반격!" if verdict.counter else "PERFECT", GOLD, 64)
 		ParryJudge.Result.GOOD:
-			_pop("GOOD\n" + detail, PALE, 46)
+			_pop("공명 반격!" if verdict.counter else "GOOD\n" + detail, GOLD if verdict.counter else PALE, 64 if verdict.counter else 46)
 		ParryJudge.Result.WHIFF:
 			if verdict.fooled:
 				_pop("속았다!\n섬광을 기다려라", ORANGE, 46)
@@ -347,8 +350,8 @@ func _draw_ring() -> void:
 	_ring.draw_texture_rect(RING, Rect2(Vector2.ZERO, _ring.size), false, tint)
 	if _resonance_count == 0:
 		return
-	var filled := (_resonance_count - 1) % Duel.COUNTER_EVERY + 1
-	var step := TAU / Duel.COUNTER_EVERY
+	var filled := (_resonance_count - 1) % _counter_every + 1
+	var step := TAU / _counter_every
 	for i in filled:
 		_ring.draw_arc(_ring.size / 2.0, RING_PX * 0.415, -PI / 2 + step * i + 0.07, -PI / 2 + step * (i + 1) - 0.07, 16,
-				GOLD if filled == Duel.COUNTER_EVERY else ORANGE, 13.0, true)
+				GOLD if filled == _counter_every else ORANGE, 13.0, true)

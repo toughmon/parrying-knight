@@ -6,6 +6,8 @@ extends CanvasLayer
 signal start_pressed
 ## 상대를 바꾼다. -1은 앞, 1은 뒤.
 signal browsed(step: int)
+## 캐릭터를 바꾼다.
+signal fighter_browsed(step: int)
 signal tune_pressed
 
 const FRAME := preload("res://assets/sprites/ui_button.png")
@@ -23,8 +25,12 @@ var _chapter := Hud.label(42, Hud.PALE)
 var _pips := Control.new()
 var _name := Hud.label(88, Color.WHITE)
 var _record := Hud.label(38, Hud.PALE)
-var _previous := _arrow(-1)
-var _next := _arrow(1)
+var _previous := _arrow(-1, browsed)
+var _next := _arrow(1, browsed)
+var _fighter := Hud.label(58, Hud.GOLD)
+var _style := Hud.label(36, Hud.PALE)
+var _fighter_previous := _arrow(-1, fighter_browsed)
+var _fighter_next := _arrow(1, fighter_browsed)
 var _start := Button.new()
 var _tune := Hud.corner_button("조절")
 
@@ -61,7 +67,7 @@ func _ready() -> void:
 	_tune.pressed.connect(tune_pressed.emit)
 	_pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pips.draw.connect(_draw_pips)
-	for control: Control in [_title[1], _title[0], _tagline, _chapter, _pips, _name, _record, _previous, _next, _start, _tune]:
+	for control: Control in [_title[1], _title[0], _tagline, _chapter, _pips, _name, _record, _previous, _next, _fighter, _style, _fighter_previous, _fighter_next, _start, _tune]:
 		_root.add_child(control)
 
 
@@ -73,11 +79,11 @@ static func _frame(tint: Color) -> StyleBoxTexture:
 	return box
 
 
-func _arrow(step: int) -> Button:
+func _arrow(step: int, chosen: Signal) -> Button:
 	var button := Button.new()
 	button.flat = true
 	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(browsed.emit.bind(step))
+	button.pressed.connect(chosen.emit.bind(step))
 	button.draw.connect(func() -> void:
 		var center := button.size / 2.0
 		var points := PackedVector2Array([Vector2(-13 * step, -32), Vector2(15 * step, 0), Vector2(-13 * step, 32)])
@@ -102,7 +108,12 @@ func layout(size: Vector2, feet_y: float, safe_top: float) -> void:
 	Hud.place(_pips, Rect2(0, feet_y + 236, size.x, 44))
 	Hud.place(_previous, Rect2(20, feet_y + 46, 150, 160))
 	Hud.place(_next, Rect2(size.x - 170, feet_y + 46, 150, 160))
-	Hud.place(_start, Rect2(size.x / 2.0 - 320, size.y - 300, 640, 176))
+	# 고른 캐릭터의 뒷모습이 보이도록 이름과 버튼은 허리 아래에 둔다.
+	Hud.place(_fighter, Rect2(0, size.y - 342, size.x, 66))
+	Hud.place(_style, Rect2(0, size.y - 278, size.x, 50))
+	Hud.place(_fighter_previous, Rect2(20, size.y - 400, 150, 160))
+	Hud.place(_fighter_next, Rect2(size.x - 170, size.y - 400, 150, 160))
+	Hud.place(_start, Rect2(size.x / 2.0 - 320, size.y - 212, 640, 164))
 
 
 func open() -> void:
@@ -126,8 +137,13 @@ func _fade_to(alpha: float, seconds: float) -> void:
 
 ## 걷히는 동안에는 눌리지 않아야 한다. 이미 싸움이 시작됐다.
 func _set_enabled(enabled: bool) -> void:
-	for button: Button in [_previous, _next, _start, _tune]:
+	for button: Button in [_previous, _next, _fighter_previous, _fighter_next, _start, _tune]:
 		button.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
+
+
+func show_fighter(fighter: FighterData) -> void:
+	_fighter.text = fighter.display_name
+	_style.text = fighter.style
 
 
 func show_opponent(enemies: Array[EnemyData], index: int, records: RecordBook) -> void:

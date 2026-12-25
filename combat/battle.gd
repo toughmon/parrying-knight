@@ -20,9 +20,13 @@ const AFAR := 0.68
 const KNIGHT_LOW := 120.0
 ## 시작을 누르면 적이 걸어 나오는 시간. 첫 공격보다 짧아야 한다.
 const APPROACH_S := 0.6
+## 메인 화면에서 고른 캐릭터를 비추는 불빛. 바꾼 순간에는 더 밝다.
+const TORCH := Color(4.4, 3.2, 2.0)
+const TORCH_FLASH := 1.2
 
 @export var tuning: CombatTuning
 @export var enemies: Array[EnemyData] = []
+@export var fighters: Array[FighterData] = []
 @export var options: FeedbackOptions
 @export_group("Feedback")
 @export var good: FeedbackProfile
@@ -38,6 +42,7 @@ var records := RecordBook.new()
 var phase := Phase.MENU
 ## 미리 정해 두지 않으면, 켤 때 도전할 수 있는 가장 뒤의 적이 된다.
 var enemy_index := -1
+var fighter_index := 0
 
 var _phase_ms := 0.0
 var _roar_ms := INF
@@ -45,6 +50,7 @@ var _ignited := false
 var _paused := false
 ## 적이 다가온 정도. 메인 화면에서는 0, 싸울 때는 1이다.
 var _near := 0.0
+var _torch_flash := 0.0
 
 @onready var _world: Node2D = $World
 @onready var _stage: Stage = $World/Stage
@@ -74,15 +80,22 @@ func _ready() -> void:
 	_menu.tune_pressed.connect(_open_panel)
 	_menu.start_pressed.connect(tap)
 	_menu.browsed.connect(browse)
+	_menu.fighter_browsed.connect(browse_fighter)
 	get_viewport().size_changed.connect(_layout)
 	if enemy_index < 0:
 		enemy_index = records.furthest(enemies)
+	for i in fighters.size():
+		if fighters[i].id == records.chosen_fighter():
+			fighter_index = i
+	_show_fighter()
 	open_menu()
 	_layout()
 
 
 func _tunable_sections() -> Dictionary:
 	var sections := {"판정": tuning}
+	for fighter in fighters:
+		sections[fighter.display_name] = fighter
 	for enemy in enemies:
 		var parts := enemy.phases()
 		for i in parts.size():
@@ -151,10 +164,26 @@ func _show_opponent() -> void:
 	_menu.show_opponent(enemies, enemy_index, records)
 
 
+## 캐릭터는 처음부터 모두 고를 수 있고, 끝에서 처음으로 이어진다.
+func browse_fighter(step: int) -> void:
+	if phase != Phase.MENU:
+		return
+	fighter_index = posmod(fighter_index + step, fighters.size())
+	records.choose_fighter(fighters[fighter_index].id)
+	_sfx.play(&"glint", -12.0, 0.8)
+	_torch_flash = 1.0
+	_show_fighter()
+
+
+func _show_fighter() -> void:
+	_knight.setup(fighters[fighter_index])
+	_menu.show_fighter(fighters[fighter_index])
+
+
 func start_round() -> void:
 	var enemy := enemies[enemy_index]
 	stats.next_round()
-	duel = Duel.new(enemy, tuning, stats, clock.now_ms())
+	duel = Duel.new(enemy, tuning, stats, clock.now_ms(), fighters[fighter_index])
 	duel.attack_started.connect(func() -> void: _enemy.begin_attack(duel.runner))
 	duel.runner.glinted.connect(_on_glinted)
 	duel.runner.swung.connect(func(_hit: int) -> void: _sfx.play(&"swing", -5.0, duel.enemy.weapon_pitch))
@@ -171,7 +200,7 @@ func start_round() -> void:
 	_knight.reset()
 	_menu.close()
 	_hud.visible = true
-	_hud.reset(enemy.display_name, Duel.HEARTS, enemy.phases().size())
+	_hud.reset(enemy.display_name, Duel.HEARTS, enemy.phases().size(), duel.fighter.counter_every)
 
 
 func _input(event: InputEvent) -> void:
@@ -190,6 +219,10 @@ func _input(event: InputEvent) -> void:
 				browse(-1)
 			KEY_RIGHT:
 				browse(1)
+			KEY_UP:
+				browse_fighter(-1)
+			KEY_DOWN:
+				browse_fighter(1)
 
 
 func tap() -> void:
@@ -238,6 +271,7 @@ func _process(delta: float) -> void:
 	for figure: Figure in [_enemy, _knight]:
 		figure.set_daylight(_stage.daylight())
 	_near = move_toward(_near, 0.0 if phase == Phase.MENU else 1.0, delta / APPROACH_S)
+	_torch_flash = move_toward(_torch_flash, 0.0, delta * 3.0)
 	_place_figures()
 	_enemy.tick(now, visual_dt)
 	_knight.tick(now)
@@ -344,6 +378,9 @@ func _place_figures() -> void:
 	_enemy.scale = Vector2.ONE * grow
 	_enemy.position = vanish * (1.0 - grow)
 	_knight.position.y = KNIGHT_LOW * (1.0 - near)
+	# 어두운 무대에서도 누구를 골랐는지 보여야 한다. 봉화가 켜져 있으면 그만큼 덜 비춘다.
+	var torch := Color.WHITE.lerp(TORCH, 1.0 - 0.9 * _stage.daylight()) * (1.0 + TORCH_FLASH * _torch_flash)
+	_knight.set_torch(Color.WHITE.lerp(torch, 1.0 - near))
 
 
 func _layout() -> void:

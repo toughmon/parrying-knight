@@ -1,8 +1,10 @@
 class_name RecordBook
 extends RefCounted
-## 적마다 도전 횟수와 최고 기록을 기기에 남긴다. 재도전할수록 나아지는지 보는 데 쓴다.
+## 적마다 도전 횟수와 최고 기록을, 그리고 고른 캐릭터를 기기에 남긴다.
 
 const SAVE_PATH := "user://records.cfg"
+## 적의 이름과 겹치지 않는 칸.
+const PLAYER := "플레이어"
 const KEYS: Array[String] = ["tries", "wins", "best_progress", "best_perfect"]
 
 ## 테스트에서는 꺼서 실제 기록을 건드리지 않는다.
@@ -40,6 +42,17 @@ func furthest(enemies: Array[EnemyData]) -> int:
 		if look(enemies[i].id).tries > 0 or look(enemies[i - 1].id).wins > 0:
 			return i
 	return 0
+
+
+## 마지막으로 고른 캐릭터. 고른 적이 없으면 빈 이름이다.
+func chosen_fighter() -> StringName:
+	return _file.get_value(PLAYER, "fighter", &"")
+
+
+func choose_fighter(id: StringName) -> void:
+	_file.set_value(PLAYER, "fighter", id)
+	if persist:
+		_file.save(SAVE_PATH)
 
 
 func submit(id: StringName, won: bool, progress: float, perfect_ratio: float) -> Entry:

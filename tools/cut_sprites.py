@@ -132,6 +132,91 @@ def fade_lamia_flame(rgba: np.ndarray) -> np.ndarray:
     return rgba
 
 
+def wipe(rgba: np.ndarray, *areas: list[tuple[int, int]]) -> np.ndarray:
+    """막는 자세에 함께 그려진 불꽃을 지운다. 불꽃은 게임이 접점에 직접 그린다."""
+    mask = Image.new("L", (rgba.shape[1], rgba.shape[0]))
+    for area in areas:
+        ImageDraw.Draw(mask).polygon(area, fill=255)
+    rgba[np.asarray(mask) > 0, 3] = 0
+    return rgba
+
+
+def wipe_crimson_sparks(rgba: np.ndarray) -> np.ndarray:
+    return wipe(rgba, [
+        (1505, 20), (1570, 30), (1572, 50), (1584, 76), (1598, 97), (1616, 120), (1633, 143), (1650, 168), (1666, 188), (1680, 208),
+        (1690, 226), (1676, 243), (1668, 246), (1650, 240), (1636, 228), (1612, 216), (1592, 212), (1588, 190), (1580, 168),
+        (1560, 152), (1556, 140), (1556, 120), (1505, 112),
+    ], [
+        (1575, 20), (1575, 34), (1590, 48), (1614, 80), (1637, 108), (1655, 135), (1675, 160), (1693, 183), (1707, 205), (1725, 212),
+        (1738, 204), (1750, 207), (1800, 207), (1800, 20),
+    ])
+
+
+def wipe_rogue_sparks(rgba: np.ndarray) -> np.ndarray:
+    return wipe(rgba, [
+        (1240, 0), (1545, 0), (1545, 46), (1536, 50), (1520, 60), (1504, 76), (1494, 95), (1482, 112), (1469, 128), (1460, 138),
+        (1452, 142), (1450, 150), (1438, 153), (1431, 165), (1430, 185), (1416, 203), (1416, 215), (1385, 225), (1355, 228),
+        (1335, 240), (1312, 262), (1285, 290), (1240, 290),
+    ], [
+        (1556, 78), (1548, 90), (1538, 108), (1533, 130), (1518, 148), (1500, 160), (1483, 148), (1481, 140), (1491, 127), (1503, 110),
+        (1519, 90), (1545, 55),
+    ], [
+        (1582, 50), (1592, 52), (1603, 68), (1617, 87), (1629, 106), (1642, 122), (1656, 138), (1662, 150), (1650, 165), (1613, 150),
+        (1612, 120), (1604, 95), (1590, 75),
+    ], [
+        (1585, 0), (1900, 0), (1900, 290), (1730, 290), (1730, 198), (1716, 182), (1715, 168), (1708, 153), (1698, 146), (1688, 139),
+        (1674, 128), (1661, 112), (1648, 94), (1635, 78), (1621, 62), (1607, 50), (1590, 41),
+    ])
+
+
+def wipe_warden_sparks(rgba: np.ndarray) -> np.ndarray:
+    # 상자에서 방패와 팔을 뺀 나머지. 방패의 왼쪽 위를 돌아 바깥을 모두 지운다.
+    return wipe(rgba, [
+        (1190, 20), (1480, 20), (1480, 205), (1452, 215), (1461, 175), (1453, 150), (1434, 137), (1410, 140), (1386, 152),
+        (1366, 169), (1347, 190), (1332, 213), (1323, 239), (1320, 262), (1322, 284), (1333, 300), (1350, 306), (1372, 300),
+        (1400, 285), (1410, 287), (1424, 293), (1445, 294), (1470, 312), (1470, 380), (1190, 380),
+    ])
+
+
+def wipe_valkyrie_sparks(rgba: np.ndarray) -> np.ndarray:
+    return wipe(rgba, [
+        (1510, 0), (1768, 0), (1768, 11), (1754, 21), (1739, 37), (1730, 55), (1719, 75), (1707, 98), (1697, 118), (1685, 135),
+        (1672, 155), (1660, 175), (1649, 194), (1637, 206), (1633, 225), (1627, 234), (1614, 222), (1601, 213), (1590, 212),
+        (1565, 208), (1575, 175), (1577, 140), (1565, 138), (1510, 140),
+    ], [
+        (1774, 0), (1774, 30), (1767, 57), (1755, 80), (1747, 97), (1736, 112), (1725, 132), (1713, 152), (1703, 167), (1695, 184),
+        (1685, 200), (1675, 217), (1671, 236), (1664, 244), (1674, 254), (1688, 266), (1692, 276), (1700, 430), (1840, 430), (1840, 0),
+    ])
+
+
+def fill_warden_fur(rgba: np.ndarray) -> np.ndarray:
+    """어깨의 흰 털은 배경과 색이 같아 구멍이 난다. 털 안쪽은 원화를 그대로 쓴다."""
+    mask = Image.new("L", (rgba.shape[1], rgba.shape[0]))
+    for area in [
+        [(255, 207), (268, 193), (285, 183), (298, 176), (316, 178), (332, 195), (332, 235), (290, 232), (258, 218)],
+        [(362, 180), (385, 180), (410, 186), (425, 198), (435, 212), (438, 232), (430, 236), (395, 238), (362, 225)],
+        [(232, 876), (240, 862), (250, 850), (265, 843), (285, 838), (292, 850), (280, 865), (275, 885), (250, 886), (236, 884)],
+        [(982, 835), (1000, 836), (1012, 840), (1022, 850), (1028, 859), (1015, 857), (1000, 849), (986, 843)],
+        [(1513, 901), (1530, 898), (1550, 896), (1575, 898), (1595, 906), (1610, 919), (1622, 931), (1629, 948), (1627, 965),
+         (1610, 977), (1585, 972), (1580, 950), (1572, 935), (1555, 918), (1540, 915), (1518, 920)],
+    ]:
+        ImageDraw.Draw(mask).polygon(area, fill=255)
+    fur = np.dstack([load("characters/warden-pose-sheet.png"), np.full(rgba.shape[:2], 255.0, np.float32)])
+    return np.where(np.asarray(mask)[..., None] > 0, fur, rgba)
+
+
+def spread_warden(rgba: np.ndarray) -> np.ndarray:
+    """찌르기 자세의 창끝이 옆 자세의 망토 위로 뻗어 있어, 아랫줄의 나머지 두 자세를 오른쪽으로 옮긴다."""
+    labels, _ = ndimage.label(ndimage.binary_dilation(rgba[..., 3] > 24, iterations=2))
+    result = np.pad(rgba, ((0, 0), (0, 240), (0, 0)))
+    for (x, y), shift in {(1000, 950): 130, (1530, 1000): 240}.items():
+        part = rgba * (labels == labels[y, x])[..., None]
+        result[:, :rgba.shape[1]] *= (labels != labels[y, x])[..., None]
+        moved = result[:, shift:shift + rgba.shape[1]]
+        moved[part[..., 3] > 0] = part[part[..., 3] > 0]
+    return result
+
+
 def cut_ui() -> None:
     """남색 바탕의 UI 부품. 틀과 바탕의 색이 비슷하므로 바깥 윤곽을 찾아 속을 채운다."""
     image = load("ui/ui-parts.png")
@@ -210,6 +295,12 @@ def main() -> None:
     TARGET.mkdir(parents=True, exist_ok=True)
     # 해골에는 배경과 비슷한 회색이 없어 뼈 사이의 아주 좁은 틈까지 지워도 안전하다.
     cut_pose_sheet("knight", "knight", min_hole=40, min_flat=0.5)
+    cut_pose_sheet("characters", "crimson", min_hole=40, min_flat=0.5, floors=((640, 690), (1190, 1230)), retouch=wipe_crimson_sparks)
+    cut_pose_sheet("characters", "rogue", min_hole=40, min_flat=0.5, floors=((640, 690), (1190, 1260)), retouch=wipe_rogue_sparks)
+    # 은빛 갑옷과 털은 배경과 색이 비슷하다. 넓고 고른 곳만 배경으로 본다.
+    cut_pose_sheet("characters", "warden", min_hole=120, min_flat=0.75, far=30, floors=((655, 700), (1205, 1240)),
+                   retouch=lambda rgba: spread_warden(fill_warden_fur(wipe_warden_sparks(rgba))))
+    cut_pose_sheet("characters", "valkyrie", min_hole=40, min_flat=0.5, floors=((625, 660), (1195, 1240)), retouch=wipe_valkyrie_sparks)
     cut_pose_sheet("chapter1/monsters", "skeleton", min_hole=4, min_flat=0.0)
     cut_pose_sheet("chapter1/monsters", "goblin", min_hole=14, min_flat=0.25)
     cut_pose_sheet("chapter1/monsters", "wraith", min_hole=4, min_flat=0.0, far=34, retouch=turn_wraith_sword, overlapping=True)
